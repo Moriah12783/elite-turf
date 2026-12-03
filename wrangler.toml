@@ -3,6 +3,20 @@ main = ".open-next/worker.js"
 compatibility_date = "2024-09-23"
 compatibility_flags = ["nodejs_compat"]
 
+# ─────────────────────────────────────────────────────────────────────────
+# Placement (diagnostic du temps de calcul Cloudflare, 03/12/2026)
+# ─────────────────────────────────────────────────────────────────────────
+# Le Worker s'exécute dans le centre Cloudflare le plus proche de Supabase
+# (AWS eu-west-3, Paris) au lieu du centre le plus proche du visiteur.
+# Pourquoi : ~79 % du CPU facturé venait des démarrages à froid (le code
+# serveur, ~10 Mo, est rechargé dans chacun des ~46 lieux où le site tournait).
+# Concentré en un lieu, le Worker reste chaud ; les ~3 appels Supabase d'une
+# page passent aussi de ~20-30 ms à ~1-3 ms chacun.
+# Les fichiers statiques restent servis au plus près du visiteur.
+# Vérification : en-tête de réponse `cf-placement`. Retour arrière : retirer ce bloc.
+[placement]
+region = "aws:eu-west-3"
+
 [assets]
 directory = ".open-next/assets"
 binding = "ASSETS"
