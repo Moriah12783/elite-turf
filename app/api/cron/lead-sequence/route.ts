@@ -21,6 +21,7 @@ import { logCronStart } from "@/lib/cron-logger";
 import { logger } from "@/lib/observability/logger";
 import { templateLeadUpgradeJ2 } from "@/lib/email/templates/lead-upgrade-j2";
 import { templateLeadProofJ5 } from "@/lib/email/templates/lead-proof-j5";
+import { lireAdressesDesabonnees } from "@/lib/email/desabonnement";
 
 export const dynamic     = "force-dynamic";
 export const maxDuration = 60;
@@ -88,11 +89,18 @@ export async function GET(req: NextRequest) {
     }
 
     const list = (leads ?? []) as Lead[];
+    // Désabonné côté COMPTE (/stop, newsletter) : la fiche contact ne le dit pas.
+    // Une lecture en échec lève une erreur : rien ne part, reprise au passage suivant.
+    const desabonnes = await lireAdressesDesabonnees(supabase, list.map((l) => l.email));
 
     for (const lead of list) {
       stats.processed++;
       const to = (lead.email || "").trim().toLowerCase();
       if (!to) continue;
+      if (desabonnes.has(to)) {
+        stats.skipped++;
+        continue;
+      }
 
       const ageHours = (now - new Date(lead.created_at).getTime()) / 3600000;
       const step = STEPS.find((s) => ageHours >= s.minHours && ageHours < s.maxHours);

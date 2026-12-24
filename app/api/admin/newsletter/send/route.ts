@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
-import { sendEmailBatch } from "@/lib/email";
+import { APP_URL, sendEmailBatch } from "@/lib/email";
+import { entetesDesabonnement } from "@/lib/email/desabonnement";
+import { lireListeNewsletter } from "@/lib/email/destinataires-newsletter";
 import { templateNewsletterLancement } from "@/lib/email/templates/newsletter-lancement";
 import { PROMO } from "@/lib/promo";
-import { estAdresseTechnique } from "@/lib/abonnements/sans-email";
 
 async function isAdmin(): Promise<boolean> {
   const supabase = await createClient();
@@ -15,42 +16,26 @@ async function isAdmin(): Promise<boolean> {
   return profile?.role === "ADMIN";
 }
 
-type Destinataire = { email: string; prenom: string };
-
-async function collectDestinataires(): Promise<Destinataire[]> {
-  const supabase = createServiceClient();
-  const map = new Map<string, Destinataire>();
-
-  const { data: leads } = await supabase
-    .from("leads").select("email, prenom");
-  for (const l of leads ?? []) {
-    if (l.email) map.set(l.email.toLowerCase(), { email: l.email, prenom: l.prenom || "Turfiste" });
+/** Règle commune aux deux newsletters. null = liste illisible, donc aucun envoi. */
+async function collectDestinataires() {
+  try {
+    return (await lireListeNewsletter(createServiceClient(), APP_URL)).destinataires;
+  } catch (erreur) {
+    console.error("[Newsletter Lancement] liste illisible", erreur);
+    return null;
   }
-
-  const { data: actifs } = await supabase
-    .from("profiles").select("email, nom_complet")
-    .in("statut_abonnement", ["STARTER", "PRO"]);
-  // Adresses techniques (abonnés sans e-mail) exclues : suivis sur WhatsApp.
-  for (const a of actifs ?? []) {
-    if (a.email && !estAdresseTechnique(a.email) && !map.has(a.email.toLowerCase()))
-      map.set(a.email.toLowerCase(), { email: a.email, prenom: a.nom_complet?.split(" ")[0] || "Membre" });
-  }
-
-  const { data: elites } = await supabase
-    .from("profiles").select("email, nom_complet")
-    .eq("statut_abonnement", "ELITE");
-  for (const e of elites ?? []) {
-    if (e.email && !estAdresseTechnique(e.email) && !map.has(e.email.toLowerCase()))
-      map.set(e.email.toLowerCase(), { email: e.email, prenom: e.nom_complet?.split(" ")[0] || "Membre Élite" });
-  }
-
-  return Array.from(map.values());
 }
+
+const listeIllisible = () => NextResponse.json(
+  { error: "La liste des destinataires n'a pas pu être lue : aucun e-mail n'est parti. Réessayez." },
+  { status: 503 },
+);
 
 export async function GET() {
   if (!(await isAdmin())) return NextResponse.json({ error: "Accès refusé" }, { status: 403 });
 
   const destinataires = await collectDestinataires();
+  if (!destinataires) return listeIllisible();
   return NextResponse.json({
     mode:   "dry-run",
     total:  destinataires.length,
@@ -66,6 +51,7 @@ export async function POST(req: NextRequest) {
   const numeroEdition = body?.numeroEdition ?? 1;
 
   const destinataires = await collectDestinataires();
+  if (!destinataires) return listeIllisible();
   if (!destinataires.length) return NextResponse.json({ message: "Aucun destinataire trouvé", envoyes: 0 });
 
   // Prepare tous les emails (rendering + payload) puis batch send avec throttling
@@ -77,8 +63,13 @@ export async function POST(req: NextRequest) {
       reductionPct:   PROMO.reductionPct,
       dateExpiration: PROMO.dateExpiration,
       codePromo:      PROMO.code,
+      lienDesabonnement: dest.lienDesabonnement,
     });
-    return { to: dest.email, subject, html, meta: { prenom: dest.prenom } };
+    return {
+      to: dest.email, subject, html,
+      headers: entetesDesabonnement(dest.lienDesabonnement),
+      meta: { prenom: dest.prenom },
+    };
   });
 
   const result = await sendEmailBatch(payloads);

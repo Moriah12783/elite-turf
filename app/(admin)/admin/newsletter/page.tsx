@@ -56,6 +56,7 @@ export default function NewsletterPage() {
   const [bilanTexte,    setBilanTexte]    = useState(DEFAULT_BILAN);
   const [numeroEdition, setNumeroEdition] = useState(1);
   const [counts,        setCounts]        = useState<Counts>({ prospects: null, actifs: null, elite: null, tous: null });
+  const [desabonnes,    setDesabonnes]    = useState<number | null>(null);
   const [status,        setStatus]        = useState<"idle" | "loading" | "success" | "error">("idle");
   const [statusMsg,     setStatusMsg]     = useState("");
   const [preview,       setPreview]       = useState(false);
@@ -68,18 +69,22 @@ export default function NewsletterPage() {
   useEffect(() => {
     fetch("/api/newsletter/counts")
       .then(r => r.json())
-      .then(d => setCounts({ prospects: d.prospects ?? 0, actifs: d.actifs ?? 0, elite: d.elite ?? 0, tous: d.tous ?? 0 }))
+      .then(d => {
+        if (d.error) return; // liste illisible : on laisse « — » plutôt qu'un faux 0
+        setCounts({ prospects: d.prospects ?? 0, actifs: d.actifs ?? 0, elite: d.elite ?? 0, tous: d.tous ?? 0 });
+        setDesabonnes(d.desabonnes ?? null);
+      })
       .catch(() => {});
 
     fetch("/api/admin/newsletter/send")
       .then(r => r.json())
-      .then(d => setLancementTotal(d.total ?? 0))
+      .then(d => { if (!d.error) setLancementTotal(d.total ?? 0); })
       .catch(() => {});
   }, []);
 
   async function handleLancement() {
     const confirmed = window.confirm(
-      `Vous allez envoyer la newsletter de lancement (offre ELITE30 −30%) à ${lancementTotal ?? "?"} prospect(s) GRATUIT.\n\nConfirmer l'envoi ?`
+      `Vous allez envoyer la newsletter de lancement (offre ELITE30 −30%) à ${lancementTotal ?? "?"} destinataire(s), contacts ET abonnés payants.\n\nConfirmer l'envoi ?`
     );
     if (!confirmed) return;
 
@@ -246,6 +251,11 @@ export default function NewsletterPage() {
                 );
               })}
             </div>
+            {desabonnes !== null && (
+              <p className="text-text-muted text-xs mt-3">
+                {desabonnes} adresse{desabonnes > 1 ? "s" : ""} désabonnée{desabonnes > 1 ? "s" : ""} déjà écartée{desabonnes > 1 ? "s" : ""} de ces chiffres.
+              </p>
+            )}
           </div>
 
           {/* Formulaire contenu */}

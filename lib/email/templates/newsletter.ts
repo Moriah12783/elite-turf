@@ -17,10 +17,12 @@ export interface NewsletterData {
   bilanTexte: string;
   // Numéro de l'édition
   numeroEdition?: number;
+  /** Lien personnel du destinataire (obligatoire : pas d'envoi sans lui). */
+  lienDesabonnement: string;
 }
 
 export function templateNewsletter(data: NewsletterData): { subject: string; html: string } {
-  const { prenom, segment, editoTexte, secretTitre, secretTexte, bilanTexte, numeroEdition } = data;
+  const { prenom, segment, editoTexte, secretTitre, secretTexte, bilanTexte, numeroEdition, lienDesabonnement } = data;
 
   const editionLabel = numeroEdition ? `N°${numeroEdition}` : "";
 
@@ -328,10 +330,10 @@ export function templateNewsletter(data: NewsletterData): { subject: string; htm
               <p style="margin:0 0 4px 0;color:#D1D5DB;font-size:10px;">
                 Vous recevez cet email car vous êtes abonné à la newsletter Elite Turf.
               </p>
-              <p style="margin:0;font-size:10px;">
-                <a href="${APP_URL}/confidentialite" style="color:#D1D5DB;text-decoration:none;">Politique de confidentialité</a>
+              <p style="margin:0;font-size:12px;">
+                <a href="${lienDesabonnement}" style="color:#4B5563;text-decoration:underline;">Se désabonner</a>
                 &nbsp;·&nbsp;
-                <a href="${APP_URL}/confidentialite" style="color:#D1D5DB;text-decoration:none;">Se désabonner</a>
+                <a href="${APP_URL}/confidentialite" style="color:#4B5563;text-decoration:none;">Politique de confidentialité</a>
               </p>
             </td>
           </tr>

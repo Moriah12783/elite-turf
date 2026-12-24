@@ -18,6 +18,7 @@ export interface NewsletterLancementData {
   titreHero?: string;         // Accroche personnalisée sur le hero
   sousTitreHero?: string;
   editoTexte?: string;        // Texte éditorial personnalisé
+  lienDesabonnement: string;  // Lien personnel du destinataire (obligatoire)
   resultatsRecents?: Array<{
     date: string;
     course: string;
@@ -40,6 +41,7 @@ export function templateNewsletterLancement(data: NewsletterLancementData): {
     titreHero = "La méthode que les parieurs gagnants gardent pour eux.",
     sousTitreHero = "Et que vous allez découvrir aujourd'hui.",
     editoTexte,
+    lienDesabonnement,
     resultatsRecents = [
       { date: "25 avr.", course: "Grand Steeple-Chase Masters", hippodrome: "Auteuil",        resultat: "GAGNANT", rapport: "210,60 €" },
       { date: "25 avr.", course: "Prix Gérald de Rochefort",    hippodrome: "Auteuil",        resultat: "GAGNANT", rapport: "135,60 €" },
@@ -408,14 +410,13 @@ n'osent même pas espérer. Et ce n'est pas de la chance — c'est de l'analyse.
               <p style="margin:0 0 4px;font-size:11px;color:rgba(255,255,255,0.35);">
                 Vous recevez cet email car vous avez manifesté votre intérêt pour Elite Turf.
               </p>
-              <p style="margin:0;font-size:11px;">
-                <a href="${APP_URL}/confidentialite" style="color:rgba(201,168,76,0.5);text-decoration:none;">
-                  Politique de confidentialité
-                </a>
+              <p style="margin:0 0 10px;font-size:11px;color:#9CA3AF;">
+                TSALACH VENTURES LLC · 30 N Gould St, STE R, Sheridan, WY 82801, États-Unis
+              </p>
+              <p style="margin:0;font-size:12px;">
+                <a href="${lienDesabonnement}" style="color:#C9A84C;text-decoration:underline;">Se désabonner</a>
                 &nbsp;·&nbsp;
-                <a href="${APP_URL}/confidentialite#desinscription" style="color:rgba(201,168,76,0.5);text-decoration:none;">
-                  Se désabonner
-                </a>
+                <a href="${APP_URL}/confidentialite" style="color:#C9A84C;text-decoration:none;">Politique de confidentialité</a>
               </p>
             </td>
           </tr>
