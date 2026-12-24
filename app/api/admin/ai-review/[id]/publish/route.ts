@@ -37,6 +37,7 @@ import { requireAdminAuth } from "@/lib/auth/checkAdminAuth";
 import type { AnalyseWriterResult, ElitePlanDeJeu, NiveauAcces } from "@/lib/ai-pronostics/types";
 import { sanitizeForPublic } from "@/lib/ai-pronostics/public-tone";
 import { FILTRE_HORS_BROUILLONS } from "@/lib/brouillons-quinte/fenetre";
+import { effacerNeuvieme } from "@/lib/pronostics/complement-data";
 
 export const dynamic     = "force-dynamic";
 export const maxDuration = 30;
@@ -280,6 +281,8 @@ export async function POST(req: NextRequest, ctx: { params: { id: string } }) {
     if (errUp) {
       return NextResponse.json({ error: `UPDATE pronostic: ${errUp.message}` }, { status: 500 });
     }
+    // La sélection vient d'être remplacée : le 9e cheval de l'ancienne ne vaut plus.
+    await effacerNeuvieme(supabase, existing.id);
     pronosticId = existing.id;
     action = "updated";
   } else {

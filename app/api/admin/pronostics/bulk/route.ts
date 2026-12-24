@@ -43,6 +43,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { todayParisISO } from "@/lib/paris-date";
 import { requireAdminAuth } from "@/lib/auth/checkAdminAuth";
 import { FILTRE_HORS_BROUILLONS } from "@/lib/brouillons-quinte/fenetre";
+import { effacerNeuvieme } from "@/lib/pronostics/complement-data";
 
 export const dynamic     = "force-dynamic";
 export const maxDuration = 30;
@@ -252,6 +253,8 @@ export async function POST(req: NextRequest) {
       if (error) {
         results.push({ ref: p.ref, status: "error", error: error.message });
       } else {
+        // Même raison que `nettoyage` : le 9e cheval complétait l'ancienne sélection.
+        if (!memeSelection) await effacerNeuvieme(supabase, existant.id);
         results.push({ ref: p.ref, status: "updated", pronostic_id: existant.id, course_id: course.id });
       }
     } else {
