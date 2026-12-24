@@ -1,4 +1,5 @@
 import { templateNewsletterLancement } from "@/lib/email/templates/newsletter-lancement";
+import { LIEN_DESABONNEMENT_APERCU } from "@/lib/email/desabonnement";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,7 @@ export async function GET() {
     codePromo: "ELITE30",
     titreHero: "La méthode que les parieurs gagnants gardent pour eux.",
     sousTitreHero: "Et que vous allez découvrir aujourd'hui.",
+    lienDesabonnement: LIEN_DESABONNEMENT_APERCU,
   });
 
   return new Response(html, {

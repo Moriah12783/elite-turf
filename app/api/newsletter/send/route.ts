@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
-import { sendEmail } from "@/lib/email";
+import { APP_URL, sendEmail } from "@/lib/email";
+import { entetesDesabonnement } from "@/lib/email/desabonnement";
+import { lireListeNewsletter, type DestinataireNewsletter } from "@/lib/email/destinataires-newsletter";
 import { templateNewsletter } from "@/lib/email/templates/newsletter";
-import { estAdresseTechnique } from "@/lib/abonnements/sans-email";
 
 /**
  * POST /api/newsletter/send
@@ -32,52 +33,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Tous les champs de contenu sont requis" }, { status: 400 });
   }
 
-  // Récupère les destinataires selon le segment
-  type Destinataire = { email: string; prenom: string; seg: "prospects" | "actifs" | "elite" };
-  const destinataires: Destinataire[] = [];
-
-  if (segment === "prospects" || segment === "tous") {
-    const { data: leads } = await adminClient
-      .from("leads").select("email, prenom");
-    if (leads) {
-      // Déduplique par email
-      const emails = new Set<string>();
-      for (const l of leads) {
-        if (!emails.has(l.email)) {
-          emails.add(l.email);
-          destinataires.push({ email: l.email, prenom: l.prenom || "Turfiste", seg: "prospects" });
-        }
-      }
-    }
-  }
-
-  if (segment === "actifs" || segment === "tous") {
-    const { data: actifs } = await adminClient
-      .from("profiles").select("email, nom_complet")
-      .in("statut_abonnement", ["STARTER", "PRO"]);
-    if (actifs) {
-      // Adresses techniques (abonnés sans e-mail) exclues : suivis sur WhatsApp.
-      for (const a of actifs) {
-        if (a.email && !estAdresseTechnique(a.email)) {
-          const prenom = a.nom_complet?.split(" ")[0] || "Membre";
-          destinataires.push({ email: a.email, prenom, seg: "actifs" });
-        }
-      }
-    }
-  }
-
-  if (segment === "elite" || segment === "tous") {
-    const { data: elites } = await adminClient
-      .from("profiles").select("email, nom_complet")
-      .eq("statut_abonnement", "ELITE");
-    if (elites) {
-      for (const e of elites) {
-        if (e.email && !estAdresseTechnique(e.email)) {
-          const prenom = e.nom_complet?.split(" ")[0] || "Membre Elite";
-          destinataires.push({ email: e.email, prenom, seg: "elite" });
-        }
-      }
-    }
+  // Règle commune : désabonnés écartés, une adresse = un e-mail, lien pour chacun.
+  let destinataires: DestinataireNewsletter[];
+  try {
+    const liste = await lireListeNewsletter(adminClient, APP_URL);
+    destinataires = liste.destinataires.filter((d) => segment === "tous" || d.segment === segment);
+  } catch (erreur) {
+    console.error("[Newsletter] liste illisible", erreur);
+    return NextResponse.json(
+      { error: "La liste des destinataires n'a pas pu être lue : aucun e-mail n'est parti. Réessayez." },
+      { status: 503 },
+    );
   }
 
   if (destinataires.length === 0) {
@@ -91,15 +57,19 @@ export async function POST(req: NextRequest) {
   for (const dest of destinataires) {
     const { subject, html } = templateNewsletter({
       prenom: dest.prenom,
-      segment: dest.seg,
+      segment: dest.segment,
       editoTexte,
       secretTitre,
       secretTexte,
       bilanTexte,
       numeroEdition,
+      lienDesabonnement: dest.lienDesabonnement,
     });
 
-    const ok = await sendEmail({ to: dest.email, subject, html });
+    const ok = await sendEmail({
+      to: dest.email, subject, html,
+      headers: entetesDesabonnement(dest.lienDesabonnement),
+    });
     if (ok) envoyes++; else echecs++;
 
     // Pause anti-spam entre les envois

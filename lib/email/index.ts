@@ -21,6 +21,8 @@ export interface SendEmailOptions {
   subject: string;
   html: string;
   replyTo?: string;
+  /** En-têtes supplémentaires (ex. « List-Unsubscribe » de la newsletter). */
+  headers?: Record<string, string>;
 }
 
 export interface BulkEmailRequest {
@@ -28,6 +30,7 @@ export interface BulkEmailRequest {
   subject:  string;
   html:     string;
   replyTo?: string;
+  headers?: Record<string, string>;
   /** Métadonnée passée tel quel dans les details du résultat (ex: user_id). */
   meta?:    Record<string, unknown>;
 }
@@ -71,6 +74,7 @@ export async function sendEmailDetailed(opts: SendEmailOptions): Promise<{ ok: b
       subject: opts.subject,
       html:    opts.html,
       replyTo: opts.replyTo ?? "contact@elite-turf.fr",
+      ...(opts.headers ? { headers: opts.headers } : {}),
     });
     if (error) return { ok: false, error: (error as any).message || JSON.stringify(error) };
     return { ok: true };
@@ -127,6 +131,7 @@ export async function sendEmailBatch(
       subject: e.subject,
       html:    e.html,
       ...(e.replyTo ? { replyTo: e.replyTo } : {}),
+      ...(e.headers ? { headers: e.headers } : {}),
     });
 
     if (ok) result.sent++;
@@ -175,6 +180,7 @@ export async function sendEmail(opts: SendEmailOptions): Promise<boolean> {
       subject: opts.subject,
       html: opts.html,
       replyTo: opts.replyTo ?? "contact@elite-turf.fr",
+      ...(opts.headers ? { headers: opts.headers } : {}),
     });
 
     if (error) {

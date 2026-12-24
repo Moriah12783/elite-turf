@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { APP_URL } from "@/lib/email";
+import { compterSegments, lireListeNewsletter } from "@/lib/email/destinataires-newsletter";
 
 /**
  * GET /api/newsletter/counts
- * Retourne le nombre de destinataires par segment newsletter.
+ * Nombre de destinataires par segment, avec la MÊME règle que les envois :
+ * le chiffre affiché avant de confirmer est celui des e-mails qui partiront.
  */
 export async function GET() {
   const supabase = await createClient();
@@ -17,25 +20,11 @@ export async function GET() {
     return NextResponse.json({ error: "Accès refusé" }, { status: 403 });
   }
 
-  const [
-    { count: countProspects },
-    { count: countActifs },
-    { count: countElite },
-  ] = await Promise.all([
-    // Prospects = leads table (guide gratuit, pas encore abonné)
-    adminClient.from("leads").select("id", { count: "exact", head: true }),
-    // Actifs = STARTER + PRO (Découverte + Performance)
-    adminClient.from("profiles").select("id", { count: "exact", head: true })
-      .in("statut_abonnement", ["STARTER", "PRO"]),
-    // Elite = ELITE
-    adminClient.from("profiles").select("id", { count: "exact", head: true })
-      .eq("statut_abonnement", "ELITE"),
-  ]);
-
-  return NextResponse.json({
-    prospects: countProspects ?? 0,
-    actifs:    countActifs    ?? 0,
-    elite:     countElite     ?? 0,
-    tous:      (countProspects ?? 0) + (countActifs ?? 0) + (countElite ?? 0),
-  });
+  try {
+    const { destinataires, desabonnes } = await lireListeNewsletter(adminClient, APP_URL);
+    return NextResponse.json({ ...compterSegments(destinataires), desabonnes });
+  } catch (erreur) {
+    console.error("[Newsletter] compteur illisible", erreur);
+    return NextResponse.json({ error: "Liste des destinataires illisible" }, { status: 503 });
+  }
 }

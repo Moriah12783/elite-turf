@@ -33,6 +33,7 @@ import { templateRappelExpiration } from "@/lib/email/templates/rappel-expiratio
 import { templateNouveauPronostic } from "@/lib/email/templates/nouveau-pronostic";
 import { templateNewsletter } from "@/lib/email/templates/newsletter";
 import { templateNewsletterLancement } from "@/lib/email/templates/newsletter-lancement";
+import { LIEN_DESABONNEMENT_APERCU } from "@/lib/email/desabonnement";
 import { templatePaiementEchoue } from "@/lib/email/templates/paiement-echoue";
 import { PLAN_CONFIG } from "@/types";
 
@@ -82,11 +83,12 @@ const TEMPLATES: Record<string, (email: string) => { subject: string; html: stri
     secretTitre: "Pourquoi les jockeys vétérans gagnent plus en handicap",
     secretTexte: "L'expérience d'un jockey en course handicap pèse plus que son palmarès récent.",
     bilanTexte: "47% de Quinté+ trouvés dans nos sélections, taux ROI +18% sur les Tiercés gratuits.",
-    numeroEdition: 12,
+    numeroEdition: 12, lienDesabonnement: LIEN_DESABONNEMENT_APERCU,
   }),
   "newsletter-lancement":   ()      => templateNewsletterLancement({
     prenom: PRENOM, numeroEdition: 1, reductionPct: 30,
     dateExpiration: "15 mai 2026", codePromo: "ELITE30",
+    lienDesabonnement: LIEN_DESABONNEMENT_APERCU,
   }),
 };
 
