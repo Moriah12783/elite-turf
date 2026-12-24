@@ -24,6 +24,7 @@ export interface TickerItem {
 }
 
 import { arriveeEnTexte } from "../courses/rangs";
+import { estReserve } from "../pronostics/niveau";
 
 export interface CourseBandeau {
   id: string;
@@ -42,6 +43,8 @@ export interface PronosticBandeau {
   course_id: string;
   type_pari: string | null;
   resultat: string | null;
+  /** GRATUIT = lisible sans abonnement : jamais annoncé « (abonnés) ». */
+  niveau_acces: string | null;
 }
 
 const LIBELLE_PARI: Record<string, string> = {
@@ -113,7 +116,8 @@ export function construireBandeau(opts: {
     });
   }
 
-  // 3. Pronostics publiés : UN par course (Elite et Pro portent souvent sur la même).
+  // 3. Pronostics publiés : UN par course et par offre. Elite et Pro portent
+  // souvent sur la même course (une seule annonce) ; un gratuit s'annonce à part.
   const parId: Record<string, CourseBandeau> = {};
   for (let i = 0; i < courses.length; i++) parId[courses[i].id] = courses[i];
   const vus: Record<string, true> = {};
@@ -121,14 +125,19 @@ export function construireBandeau(opts: {
   for (let i = 0; i < pronostics.length && nbPronos < (opts.maxPronostics ?? 3); i++) {
     const p = pronostics[i];
     const c = parId[p.course_id];
-    if (!c || vus[p.course_id]) continue;
-    vus[p.course_id] = true;
+    const reserve = estReserve(p);
+    const cle = `${p.course_id}|${reserve ? "abonnes" : "gratuit"}`;
+    if (!c || vus[cle]) continue;
+    vus[cle] = true;
     nbPronos++;
     const pari = (p.type_pari && LIBELLE_PARI[p.type_pari]) || "Pronostic";
     const gagnant = p.resultat === "GAGNANT";
+    const annonce = reserve
+      ? (gagnant ? "pronostic gagnant" : "pronostic publié (abonnés)")
+      : (gagnant ? "pronostic gratuit gagnant" : "pronostic gratuit publié");
     items.push({
       label: `⭐ ${etiquette(c)}`,
-      result: `${pari} · ${gagnant ? "pronostic gagnant" : "pronostic publié (abonnés)"}`,
+      result: `${pari} · ${annonce}`,
       status: gagnant ? "win" : p.resultat === "PARTIEL" ? "partial" : "pending",
     });
   }

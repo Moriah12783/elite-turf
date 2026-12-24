@@ -21,6 +21,7 @@ import { planRadarAbonne, type SelectionDetailLike } from "@/lib/pronostics/plan
 import { LimitesPari, NeuviemeCheval, ScoreReel } from "@/components/pronostics/ComplementPronostic";
 import { complementAbonne } from "@/lib/pronostics/complement";
 import { idsLisibles, lireComplements } from "@/lib/pronostics/complement-data";
+import { libelleDateCourse } from "@/lib/pronostics/date-affichage";
 import { heureGmtDepuisParis } from "@/lib/seo/dates";
 import { estPlace } from "@/lib/courses/arrivee";
 import { couperParRang, estExAequo, libelleRang, rangsEffectifs } from "@/lib/courses/rangs";
@@ -132,7 +133,9 @@ export default async function PronosticDetailPage({ params }: PageProps) {
 
   const hasAccess = canAccess(p.niveau_acces, userSubscription);
   // CTA « S'abonner » réservé aux visiteurs GRATUIT — redondant pour un abonné.
-  const isSubscriber = userSubscription !== "GRATUIT";
+  // Formule ACTIVE : un compte EXPIRE voyait le consensus réservé aux abonnés et
+  // perdait le bouton « S'abonner ».
+  const isSubscriber = ["STARTER", "PRO", "ELITE"].includes(userSubscription);
   const conf = CONFIDENCE_CONFIG[p.confiance as keyof typeof CONFIDENCE_CONFIG];
   const resultatConf = RESULTAT_CONFIG[p.resultat as PronosticResult];
   const ResultatIcon = resultatConf.icon;
@@ -336,6 +339,11 @@ export default async function PronosticDetailPage({ params }: PageProps) {
                     <span className="text-text-muted text-xs">Paris</span>
                   </div>
                   {departGmt && <span className="text-text-secondary text-xs">{departGmt} GMT</span>}
+                  {/* La date, comme sur les cartes : l'heure seule laisse croire
+                      qu'un pronostic d'hier est celui du jour. */}
+                  {course.date_course && (
+                    <span className="text-text-secondary text-xs">{libelleDateCourse(course.date_course)}</span>
+                  )}
                 </div>
                 <div className="flex flex-col gap-1">
                   <span className="text-text-muted text-xs uppercase tracking-wider">Distance</span>
@@ -516,7 +524,7 @@ export default async function PronosticDetailPage({ params }: PageProps) {
             <div className="mb-6">
               <h2 className="text-gold-light text-xs uppercase tracking-wider font-semibold mb-3 flex items-center gap-2">
                 <Star className="w-4 h-4 text-gold-primary" />
-                Analyse de l&apos;expert
+                {p.niveau_acces === "GRATUIT" ? "Notre analyse" : "Analyse de l'expert"}
               </h2>
               {hasAccess ? (
                 <div className="space-y-3">

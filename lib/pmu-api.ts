@@ -211,10 +211,13 @@ export function resolveAfrique(course: {
 }): { jouable: boolean; nationaleLabel: string | null } {
   const paris = course.paris_disponibles ?? [];
   const jouable = course.jouable_afrique ?? isJouableAfrique(paris);
+  // Course evaluee par la LONACI sans numero = pas une Nationale, meme avec un
+  // quinte local (Maroc). Exception : le Quinte+ PMU est toujours la Nationale 1.
+  const deduire = jouable && (course.jouable_afrique == null || paris.includes("QUINTE_PLUS"));
   const nationaleLabel =
     course.nationale != null && NATIONALE_LABELS[course.nationale]
       ? NATIONALE_LABELS[course.nationale]
-      : jouable
+      : deduire
         ? getNationaleLabel(paris)
         : null;
   return { jouable, nationaleLabel };

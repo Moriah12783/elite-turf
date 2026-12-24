@@ -22,7 +22,8 @@
  *       "heure_depart": "16h10",
  *       "selection": [4, 3, 14, 1, 5],
  *       "selection_texte": "4 - 3 - 14 - 1 - 5",
- *       "confiance": "HAUTE",
+ *       "confiance": "ELEVE",
+ *       "confiance_label": "Élevé",
  *       "niveau_acces": "GRATUIT",
  *       "resultat": "EN_ATTENTE",
  *       "lien_geny": "https://www.geny.com/..."
@@ -33,6 +34,8 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
+import { niveauConfiance } from "@/lib/pronostics/confiance";
+import { ligneConfiance, titreDuJour } from "@/lib/pronostics/message-du-jour";
 
 export const dynamic = "force-dynamic";
 
@@ -169,21 +172,14 @@ export async function GET(req: NextRequest) {
     const hippoNom      = hippodrome?.nom ?? "";
     const libelle       = course?.libelle ?? "";
     const conf          = p.confiance;
-    const confianceLabel =
-      typeof conf === "number"
-        ? (["","FAIBLE","FAIBLE","MOYEN","BON","FORT ⭐"][Math.min(conf, 5)] ?? "MOYEN")
-        : (conf ?? "MOYEN");
-    const etoiles =
-      typeof conf === "number"
-        ? "★".repeat(conf) + "☆".repeat(Math.max(0, 5 - conf))
-        : "★★★☆☆";
+    const confianceLabel = niveauConfiance(conf)?.label ?? null;
 
     const slack_text = [
-      `🏇 *Quinté+ du jour — ${hippoNom}*`,
+      `🏇 *${titreDuJour(p.type_pari)} — ${hippoNom}*`,
       `📍 *${libelle}*`,
       `🕐 Départ : *${heure}*`,
       `🎯 Sélection : *${selectionTexte}*`,
-      `${etoiles} Confiance : *${confianceLabel}*`,
+      ligneConfiance(conf),
       p.analyse_courte ? `\n_« ${p.analyse_courte} »_` : "",
       `\n🔗 ${lienGeny}`,
     ].filter(Boolean).join("\n");

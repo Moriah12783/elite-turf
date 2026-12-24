@@ -5,10 +5,11 @@ import {
   MapPin, Clock, Zap, Globe2, CheckCircle2, Hourglass,
 } from "lucide-react";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
-import { isJouableAfrique, getNationaleLabel } from "@/lib/pmu-api";
+import { resolveAfrique } from "@/lib/pmu-api";
 import { fetchCotesPmu, favoriPmu, type FavoriPmu } from "@/lib/pmu-cotes";
 import { niveauConfiance } from "@/lib/pronostics/confiance";
 import { canAccess, plusHautAccessible } from "@/lib/auth/access";
+import { estReserve } from "@/lib/pronostics/niveau";
 import { planRadarAbonne } from "@/lib/pronostics/plan-radar";
 import PlanRadarBlock from "@/components/pronostics/PlanRadarBlock";
 import { ComplementCompact } from "@/components/pronostics/ComplementPronostic";
@@ -67,6 +68,13 @@ function isCourseTerminee(heureDepart: string | undefined, nowMins: number): boo
   return nowMins - (h * 60 + m) > 40;
 }
 
+/** True dès l'heure de départ (la course n'est plus jouable). */
+function estPartie(heureDepart: string | undefined, nowMins: number): boolean {
+  if (!heureDepart) return false;
+  const [h, m] = heureDepart.substring(0, 5).split(":").map(Number);
+  return nowMins >= h * 60 + m;
+}
+
 /**
  * @param personnalise lire la session pour déverrouiller les pronostics de
  *   l'abonné. `false` sur l'accueil visiteur mis en cache (B3) : la page en
@@ -96,6 +104,8 @@ export default async function PronosticsSection({
     }
   }
 
+  const estAbonne = ["STARTER", "PRO", "ELITE"].indexOf(userSubscription) !== -1;
+
   const today     = getTodayParis();
   const nowMins   = getNowParisMins();
   const weekAgo   = new Date(Date.now() - 7 * 86400000).toISOString().split("T")[0];
@@ -108,7 +118,7 @@ export default async function PronosticsSection({
       selection_detail, plan_de_jeu, resultat,
       course:courses(
         id, libelle, heure_depart, numero_reunion, numero_course, date_course,
-        paris_disponibles, jouable_afrique, statut, arrivee_officielle, arrivee_rangs,
+        paris_disponibles, nationale, jouable_afrique, statut, arrivee_officielle, arrivee_rangs,
         hippodrome:hippodromes(nom, pays)
       )
     `)
@@ -187,7 +197,8 @@ export default async function PronosticsSection({
   // ── 4. Quinté+ couru : son arrivée officielle et un résumé remplacent la
   // carte d'avant-course jusqu'à minuit, heure de Paris (demande du 01/10/2026).
   // Course partie depuis plus de 40 min sans arrivée en base → « en attente »
-  // (la synchro des arrivées passe environ 1 h 15 après le départ).
+  // (la synchro des arrivées passe environ 1 h 15 après le départ). Sans
+  // pronostic publié dessus, dès le départ : « pas encore publié » serait faux.
   let carteApresCourse: React.ReactNode = null;
   if (quinte && aUneArrivee(quinte.arrivee_officielle)) {
     const [{ data: partantsQuinte }, { data: arriveeQuinte }] = await Promise.all([
@@ -209,7 +220,8 @@ export default async function PronosticsSection({
         />
       </QuinteVedetteCard>
     );
-  } else if (quinte && isCourseTerminee(quinte.heure_depart, nowMins)) {
+  } else if (quinte && (isCourseTerminee(quinte.heure_depart, nowMins)
+    || (!vedetteProno && estPartie(quinte.heure_depart, nowMins)))) {
     carteApresCourse = (
       <QuinteVedetteCard course={quinte} date={today} etat="attente">
         <p className="text-text-secondary text-sm mb-4">
@@ -267,24 +279,7 @@ export default async function PronosticsSection({
               qu'une course quelconque présentée comme la vedette. */}
           {carteApresCourse || (quinte && (
             <QuinteVedetteCard course={quinte} date={today}>
-              {/* Avant la course, sans pronostic publié. AVANT le 01/10/2026,
-                  passé 9h30 GMT, la carte annonçait « Pas de pronostic vedette
-                  aujourd'hui » : faux presque chaque jour (pronostics publiés
-                  25-30 min avant le départ). Seul constat toujours vrai ici :
-                  pas encore publié. */}
-              <p className="text-text-secondary text-sm mb-4">
-                Pas encore publié : le pronostic expert du Quinté+ est mis en ligne avant le départ.
-                En attendant, la{" "}
-                <Link href="/courses" className="text-gold-light font-medium underline-offset-2 hover:underline">
-                  Sélection stats gratuite
-                </Link>{" "}
-                est disponible sur chaque course.
-              </p>
-              <Link href="/pronostics" className="inline-flex items-center gap-2 px-5 py-2.5 bg-gold-primary hover:bg-gold-dark text-bg-primary font-bold text-sm rounded-xl transition-all shadow-gold">
-                <Trophy className="w-4 h-4" />
-                S&apos;abonner pour y accéder
-                <ChevronRight className="w-4 h-4" />
-              </Link>
+              <ExpertPasEncorePublie abonne={estAbonne} />
             </QuinteVedetteCard>
           ))}
 
@@ -345,6 +340,9 @@ export default async function PronosticsSection({
   // Normaliser la relation "course" qui peut être un objet ou un tableau (Supabase inference)
   const vCourse: any = Array.isArray(vedette?.course) ? vedette.course[0] : vedette?.course;
   const confVedette = niveauConfiance(vedette?.confiance);
+  // Un gratuit déjà parti reste dans la liste, mais on n'invite plus à le jouer.
+  const gratuitJouable = displayList.some((p: any) =>
+    !estReserve(p) && !estPartie((Array.isArray(p.course) ? p.course[0] : p.course)?.heure_depart, nowMins));
   const listWithoutVedette = displayList.filter((p: any) => p.id !== vedette?.id);
   // Plan de jeu en couleurs (base, value, associés…) d'un pronostic, pour
   // l'abonné qui y a accès. null sur l'accueil visiteur en cache, où
@@ -408,7 +406,15 @@ export default async function PronosticsSection({
             pronostic publié sur le Quinté+, ou à défaut le Quinté+ lui-même
             (nos pronostics du jour sont alors juste dessous). */}
         {carteApresCourse}
-        {!carteApresCourse && !vedette && quinte && (
+        {/* Seul un gratuit est paru : le pronostic expert reste à venir. Avant
+            le 24/12/2026, la carte annonçait « nos pronostics experts sont juste
+            en dessous » dès qu'un gratuit existait. */}
+        {!carteApresCourse && !vedette && quinte && !displayList.some(estReserve) && (
+          <QuinteVedetteCard course={quinte} date={today}>
+            <ExpertPasEncorePublie abonne={estAbonne} gratuitEnDessous={gratuitJouable} />
+          </QuinteVedetteCard>
+        )}
+        {!carteApresCourse && !vedette && quinte && displayList.some(estReserve) && (
           <QuinteVedetteCard course={quinte} date={today}>
             <p className="text-text-secondary text-sm mb-4">
               Partants, cotes et arrivée du Quinté+ sur sa page dédiée. Nos pronostics experts du jour sont juste en dessous.
@@ -446,7 +452,7 @@ export default async function PronosticsSection({
               <span className="text-xs px-2.5 py-1 rounded-full bg-bg-elevated border border-border text-text-secondary font-medium">
                 {quinte && vCourse?.id === quinte.id
                   ? LABEL_QUINTE
-                  : getNationaleLabel(vCourse?.paris_disponibles || []) || vedette.type_pari}
+                  : resolveAfrique(vCourse ?? {}).nationaleLabel || vedette.type_pari}
               </span>
             </div>
 
@@ -574,8 +580,9 @@ export default async function PronosticsSection({
             const complementP = complementDe(p);
             // Normaliser la relation course (Supabase peut retourner un tableau)
             const pCourse: any = Array.isArray(p.course) ? p.course[0] : p.course;
-            const paris    = pCourse?.paris_disponibles || [];
-            const natLabel = getNationaleLabel(paris);
+            // Numéro officiel LONACI d'abord : une Nationale 2 propose souvent
+            // aussi le Quinté local, et s'affichait « Nationale 1 ».
+            const natLabel = resolveAfrique(pCourse ?? {}).nationaleLabel;
 
             return (
               <div key={p.id} className="card-base p-5 sm:p-6 relative overflow-hidden">
@@ -696,6 +703,35 @@ export default async function PronosticsSection({
 }
 
 // ── Sous-composants ────────────────────────────────────────────────────
+
+/**
+ * Avant la course, sans pronostic expert publié. AVANT le 01/10/2026, passé
+ * 9h30 GMT, la carte annonçait « Pas de pronostic vedette aujourd'hui » : faux
+ * presque chaque jour (pronostics publiés 25-30 min avant le départ). Seul
+ * constat toujours vrai ici : pas encore publié.
+ *
+ * `gratuitEnDessous` : un gratuit encore jouable est affiché sous la carte.
+ * `abonne` : on ne propose pas de s'abonner à quelqu'un qui l'est déjà.
+ */
+function ExpertPasEncorePublie({ abonne, gratuitEnDessous = false }: { abonne: boolean; gratuitEnDessous?: boolean }) {
+  return (
+    <>
+      <p className="text-text-secondary text-sm mb-4">
+        Pas encore publié : le pronostic expert du Quinté+ est mis en ligne avant le départ.
+        En attendant, {gratuitEnDessous && "un pronostic gratuit est en accès libre plus bas sur cette page, et "}la{" "}
+        <Link href="/courses" className="text-gold-light font-medium underline-offset-2 hover:underline">
+          Sélection stats gratuite
+        </Link>{" "}
+        est disponible sur chaque course.
+      </p>
+      <Link href="/pronostics" className="inline-flex items-center gap-2 px-5 py-2.5 bg-gold-primary hover:bg-gold-dark text-bg-primary font-bold text-sm rounded-xl transition-all shadow-gold">
+        <Trophy className="w-4 h-4" />
+        {abonne ? "Voir les pronostics" : "S'abonner pour y accéder"}
+        <ChevronRight className="w-4 h-4" />
+      </Link>
+    </>
+  );
+}
 
 /** Heure d'une cote PMU (horodatage en ms), à Paris et en GMT. */
 function HeureCote({ ms }: { ms: number }) {

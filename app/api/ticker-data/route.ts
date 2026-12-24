@@ -36,7 +36,7 @@ export async function GET() {
         .neq("statut", "ANNULE"),
       supabase
         .from("pronostics")
-        .select("course_id, type_pari, resultat, date_publication")
+        .select("course_id, type_pari, resultat, niveau_acces, date_publication")
         .eq("publie", true)
         .gte("date_publication", `${today}T00:00:00`)
         .order("date_publication", { ascending: false })

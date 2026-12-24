@@ -80,6 +80,8 @@ interface Props {
    *  pour conserver la rétro-compat ; si absent on retombe sur TabStats simple. */
   statsEnrichies?: CourseStatsEnrichies;
   hasPublishedPronostic?: boolean;
+  /** Seul un pronostic gratuit est paru : on n'annonce pas de pronostic expert. */
+  gratuitSeul?: boolean;
   /** Sélection stats (≤8 chevaux) calculée serveur — onglet "Notre sélection". */
   notreSelection?: NotreSelectionItem[];
   /** Pourquoi la sélection est vide alors que la course a des partants (pas de cote fiable…). */
@@ -1188,6 +1190,7 @@ export default function CourseTabsClient({
   isSubscribed = false,
   statsEnrichies,
   hasPublishedPronostic = false,
+  gratuitSeul = false,
   notreSelection = [],
   selectionIndisponible = null,
   hideNotreSelection = false,
@@ -1318,6 +1321,7 @@ export default function CourseTabsClient({
           ? <TabStatsRich
               stats={statsEnrichies}
               hasPublishedPronostic={hasPublishedPronostic}
+              gratuitSeul={gratuitSeul}
               isSubscribed={isSubscribed}
               courseStatut={statut}
             />

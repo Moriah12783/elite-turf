@@ -10,6 +10,7 @@ import {
 import { createServiceClient, createClient } from "@/lib/supabase/server";
 import { isCourseEligible, hasPariNational, isHippodromePrioritaire } from "@/lib/turf/course-eligibility";
 import { resolveUserSubscription } from "@/lib/auth/subscription";
+import { aPronosticGratuit, aPronosticReserve, libelleNbPronostics } from "@/lib/pronostics/niveau";
 import CoursesDateNav from "@/components/courses/CoursesDateNav";
 import CourseCard from "@/components/courses/CourseCard";
 import PageHero from "@/components/layout/PageHero";
@@ -228,6 +229,8 @@ export default async function CoursesPage({ searchParams }: PageProps) {
 
   // ── Stats rapides ─────────────────────────────────────────────────
   const totalPartants = courses.reduce((s: number, c: any) => s + (c.nb_partants || 0), 0);
+  const nbReserves = courses.filter((c: any) => aPronosticReserve(c.pronostics)).length;
+  const nbGratuits = courses.filter((c: any) => aPronosticGratuit(c.pronostics)).length;
   const avecPronostic = courses.filter((c: any) =>
     c.pronostics?.some((p: any) => p.publie)
   ).length;
@@ -278,7 +281,7 @@ export default async function CoursesPage({ searchParams }: PageProps) {
             <>
               <div className="flex items-center gap-2 px-3 py-1.5 bg-bg-elevated border border-border rounded-full">
                 <Star className="w-3.5 h-3.5 text-gold-primary" />
-                <span className="text-text-secondary text-xs font-medium">{avecPronostic} pronostic{avecPronostic > 1 ? "s" : ""} Elite</span>
+                <span className="text-text-secondary text-xs font-medium">{libelleNbPronostics(nbReserves, nbGratuits)}</span>
               </div>
               <div className="flex items-center gap-2 px-3 py-1.5 bg-bg-elevated border border-border rounded-full">
                 <Users className="w-3.5 h-3.5 text-text-muted" />

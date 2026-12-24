@@ -7,6 +7,7 @@ import {
   CheckCircle2, Zap, ExternalLink
 } from "lucide-react";
 import { buildGenyUrl } from "@/lib/geny";
+import { canAccess, plusHautAccessible } from "@/lib/auth/access";
 import BadgeJouableAfrique from "@/components/courses/BadgeJouableAfrique";
 import CountdownTimer from "@/components/courses/CountdownTimer";
 import { buildArriveePodium } from "@/lib/courses/arrivee";
@@ -109,17 +110,15 @@ interface Props {
 export default function CourseCard({ course: c, userSubscription }: Props) {
   const statut          = STATUT_CONFIG[c.statut as keyof typeof STATUT_CONFIG] || STATUT_CONFIG.PROGRAMME;
   const imageUrl        = getCourseImage(c.hippodrome?.nom || "", c.numero_course || 1);
-  const pronosticPublie = c.pronostics?.find((p) => p.publie);
+  // Plusieurs pronostics sur la course (Elite, Pro, gratuit) : celui que ce
+  // visiteur peut lire. Avant : le premier venu, donc parfois « Premium » alors
+  // qu'un pronostic lui était ouvert.
+  const pronosticPublie = plusHautAccessible((c.pronostics ?? []).filter((p) => p.publie), userSubscription);
   const refCourse       = `R${c.numero_reunion}C${c.numero_course}`;
   const typePari        = pronosticPublie?.type_pari;
   const typeBadge       = typePari ? TYPE_PARI_BADGE[typePari] : null;
 
-  const hasPronosticAccess =
-    !pronosticPublie ||
-    pronosticPublie.niveau_acces === "GRATUIT" ||
-    (pronosticPublie.niveau_acces === "STARTER" && ["STARTER","PRO","ELITE"].includes(userSubscription)) ||
-    (pronosticPublie.niveau_acces === "PRO"     && ["PRO","ELITE"].includes(userSubscription)) ||
-    (pronosticPublie.niveau_acces === "ELITE"   && userSubscription === "ELITE");
+  const hasPronosticAccess = !pronosticPublie || canAccess(pronosticPublie.niveau_acces, userSubscription);
 
   // URLs externes
   const dateStr    = c.date_course.replace(/-/g, "");   // YYYYMMDD

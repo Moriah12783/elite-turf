@@ -11,6 +11,7 @@ import PaywallBanner from "@/components/pronostics/PaywallBanner";
 import PageHero from "@/components/layout/PageHero";
 import FaqJsonLd, { FaqSection } from "@/components/seo/FaqJsonLd";
 import TrackPageView from "@/components/analytics/TrackPageView";
+import { estReserve } from "@/lib/pronostics/niveau";
 import { canAccess } from "@/lib/auth/access";
 import { resolveUserSubscription } from "@/lib/auth/subscription";
 import { PLAN_DE_JEU_ELITE } from "@/lib/pricing";
@@ -412,8 +413,9 @@ export default async function PronosticsPage({ searchParams }: PageProps) {
           </>
         )}
 
-        {/* CTA bas de page */}
-        {userSubscription === "GRATUIT" && (pronosticsAujourdhui.length > 0 || pronostics.length > 0) && (
+        {/* CTA bas de page — « Contenu réservé » : seulement si quelque chose
+            l'est vraiment (un gratuit seul ne suffit pas). */}
+        {userSubscription === "GRATUIT" && (lockedCount > 0 || pronosticsAujourdhui.some(estReserve)) && (
           <div className="mt-12">
             <PaywallBanner niveau="PRO" />
           </div>
