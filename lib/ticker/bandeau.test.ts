@@ -45,8 +45,8 @@ describe("construireBandeau — uniquement des données réelles du jour", () =>
     const items = construireBandeau({
       courses: jour,
       pronostics: [
-        { course_id: "c5", type_pari: "QUINTE_PLUS", resultat: null },
-        { course_id: "c5", type_pari: "QUINTE_PLUS", resultat: null },
+        { course_id: "c5", type_pari: "QUINTE_PLUS", resultat: null, niveau_acces: "PRO" },
+        { course_id: "c5", type_pari: "QUINTE_PLUS", resultat: null, niveau_acces: "ELITE" },
       ],
       maintenantMinutesParis: SEIZE_H,
     });
@@ -58,10 +58,44 @@ describe("construireBandeau — uniquement des données réelles du jour", () =>
   it("pronostic gagnant : dit seulement ce que la base établit", () => {
     const items = construireBandeau({
       courses: jour,
-      pronostics: [{ course_id: "c1", type_pari: "QUINTE_PLUS", resultat: "GAGNANT" }],
+      pronostics: [{ course_id: "c1", type_pari: "QUINTE_PLUS", resultat: "GAGNANT", niveau_acces: "ELITE" }],
       maintenantMinutesParis: SEIZE_H,
     });
     expect(items.find((i) => i.label === "⭐ R1C1 Auteuil")).toMatchObject({ result: "Quinté+ · pronostic gagnant", status: "win" });
+  });
+
+  it("pronostic gratuit : jamais annoncé comme réservé aux abonnés", () => {
+    const annonces = (resultat: string | null) => construireBandeau({
+      courses: jour,
+      pronostics: [{ course_id: "c6", type_pari: "TIERCE", resultat, niveau_acces: "GRATUIT" }],
+      maintenantMinutesParis: SEIZE_H,
+    }).filter((i) => i.label.startsWith("⭐"));
+    expect(annonces("EN_ATTENTE")).toEqual([{ label: "⭐ R1C6 Auteuil", result: "Tiercé · pronostic gratuit publié", status: "pending" }]);
+    expect(annonces("GAGNANT")).toEqual([{ label: "⭐ R1C6 Auteuil", result: "Tiercé · pronostic gratuit gagnant", status: "win" }]);
+  });
+
+  it("gratuit et payants sur la même course : une annonce pour chaque offre", () => {
+    const items = construireBandeau({
+      courses: jour,
+      pronostics: [
+        { course_id: "c5", type_pari: "QUINTE_PLUS", resultat: null, niveau_acces: "ELITE" },
+        { course_id: "c5", type_pari: "QUINTE_PLUS", resultat: null, niveau_acces: "PRO" },
+        { course_id: "c5", type_pari: "TIERCE", resultat: null, niveau_acces: "GRATUIT" },
+      ],
+      maintenantMinutesParis: SEIZE_H,
+    });
+    expect(items.filter((i) => i.label.startsWith("⭐")).map((i) => i.result)).toEqual([
+      "Quinté+ · pronostic publié (abonnés)", "Tiercé · pronostic gratuit publié",
+    ]);
+  });
+
+  it("niveau illisible : annoncé comme réservé, jamais comme gratuit", () => {
+    const [p] = construireBandeau({
+      courses: jour,
+      pronostics: [{ course_id: "c5", type_pari: null, resultat: null, niveau_acces: null }],
+      maintenantMinutesParis: SEIZE_H,
+    }).filter((i) => i.label.startsWith("⭐"));
+    expect(p.result).toBe("Pronostic · pronostic publié (abonnés)");
   });
 
   it("aucune donnée du jour → aucun élément inventé", () => {

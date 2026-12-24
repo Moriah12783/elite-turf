@@ -5,19 +5,19 @@
  *
  * Utilité :
  *   - Lien partageable WhatsApp / SMS / email qui pointe TOUJOURS vers le
- *     pronostic gratuit le plus récent (le 1er publié du jour, ou celui de
- *     la veille en fallback si pas encore publié pour aujourd'hui).
+ *     pronostic gratuit du jour, quand il y en a un.
  *   - L'UUID d'un pronostic change chaque jour — un lien direct
  *     /pronostics/<UUID> devient invalide le lendemain. Cette route résout
  *     ce problème en faisant un lookup dynamique.
  *
  * Stratégie de résolution :
- *   1. Cherche le pronostic GRATUIT publié le plus récent dont la course
- *      est aujourd'hui ou hier (fenêtre 48h pour absorber les retards de
- *      publication).
+ *   1. Cherche le pronostic GRATUIT publié dont la course est AUJOURD'HUI.
+ *      Avant le 24/12/2026 : aujourd'hui ou hier. Le gratuit n'est plus
+ *      quotidien ; le lendemain d'une parution, cette page « du jour » aurait
+ *      renvoyé vers une course déjà courue.
  *   2. Si trouvé → redirect 307 (temporary) vers /pronostics/<id>
  *      (l'URL canonique reste /pronostics/gratuit pour le partage social).
- *   3. Sinon → affiche page "Bientôt disponible" avec CTAs.
+ *   3. Sinon → affiche l'offre gratuite permanente (Radar, Sélection stats).
  *
  * SEO :
  *   - Indexable (canonical sur /pronostics/gratuit)
@@ -52,10 +52,7 @@ export const metadata: Metadata = {
 };
 
 /**
- * Récupère l'ID du pronostic gratuit le plus récent éligible.
- * Fenêtre de recherche : courses des 2 derniers jours (today + hier) pour
- * absorber les délais de publication (un pronostic peut être publié le matin
- * pour la course du jour, ou la veille au soir).
+ * Récupère l'ID du pronostic gratuit dont la course est aujourd'hui (Paris).
  */
 async function getLatestGratuitId(): Promise<string | null> {
   const supabase = createServiceClient();
@@ -65,16 +62,12 @@ async function getLatestGratuitId(): Promise<string | null> {
     timeZone: "Europe/Paris",
   }); // YYYY-MM-DD
 
-  const minusOneDay = new Date(new Date().getTime() - 24 * 60 * 60 * 1000)
-    .toLocaleDateString("fr-CA", { timeZone: "Europe/Paris" });
-
   const { data } = await supabase
     .from("pronostics")
     .select("id, date_publication, course:courses!inner(date_course)")
     .eq("niveau_acces", "GRATUIT")
     .eq("publie",       true)
-    .gte("course.date_course", minusOneDay)
-    .lte("course.date_course", todayParis)
+    .eq("course.date_course", todayParis)
     .order("date_publication", { ascending: false, nullsFirst: false })
     .limit(1);
 

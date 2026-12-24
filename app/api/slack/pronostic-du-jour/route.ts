@@ -6,13 +6,15 @@
  *
  * Auth acceptée (l'une ou l'autre) :
  *   - Header  Authorization: Bearer <CRON_SECRET>
- *   - Header  clé API X: eliteturf-make-2026   (clé Make.com existante)
+ *   - Header  x-api-key: <MAKE_API_KEY>
  * Réponse 200 : données + slack_text pré-formaté prêt à coller dans Make
  * Réponse 404 : aucun pronostic publié aujourd'hui
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
+import { niveauConfiance } from "@/lib/pronostics/confiance";
+import { ligneConfiance, titreDuJour } from "@/lib/pronostics/message-du-jour";
 
 export const dynamic = "force-dynamic";
 
@@ -32,10 +34,6 @@ function natPriority(paris: string[]): number {
   if (paris.includes("TIERCE"))                                   return 3;
   return 99;
 }
-
-const CONFIANCE_LABEL: Record<number, string> = {
-  1: "FAIBLE", 2: "FAIBLE", 3: "MOYEN", 4: "BON", 5: "FORT ⭐",
-};
 
 export async function GET(req: NextRequest) {
   // ── Auth obligatoire (anti-fuite premium) ─────────────────────────────
@@ -92,7 +90,7 @@ export async function GET(req: NextRequest) {
     const pa = natPriority(ca?.paris_disponibles ?? []);
     const pb = natPriority(cb?.paris_disponibles ?? []);
     if (pa !== pb) return pa - pb;
-    return (b.confiance ?? 0) - (a.confiance ?? 0);
+    return (niveauConfiance(b.confiance)?.etoiles ?? 0) - (niveauConfiance(a.confiance)?.etoiles ?? 0);
   });
 
   const vedette: any  = todayRows[0];
@@ -102,21 +100,18 @@ export async function GET(req: NextRequest) {
   const libelle       = course?.libelle ?? "Course du jour";
   const reunion       = `R${course?.numero_reunion ?? "?"}C${course?.numero_course ?? "?"}`;
   const selection     = Array.isArray(vedette.selection) ? vedette.selection : [];
-  const confiance     = vedette.confiance ?? 3;
-  const confianceLabel = CONFIANCE_LABEL[confiance] ?? "MOYEN";
+  const confiance     = vedette.confiance ?? null;
+  const confianceLabel = niveauConfiance(confiance)?.label ?? null;
   const analyse       = vedette.analyse_courte ?? "";
   const lien          = `${APP_URL}/pronostics/${vedette.id}`;
 
-  // Étoiles confiance (ex: ★★★☆☆)
-  const etoiles = "★".repeat(confiance) + "☆".repeat(Math.max(0, 5 - confiance));
-
   // Message Slack pré-formaté (Markdown Slack)
   const slack_text = [
-    `🏇 *Quinté+ du jour — ${hippodrome}*`,
+    `🏇 *${titreDuJour(vedette.type_pari)} — ${hippodrome}*`,
     `📍 *${libelle}* (${reunion})`,
     `🕐 Départ : *${heure}*`,
     `🎯 Sélection : *${selection.join(" - ")}*`,
-    `${etoiles} Confiance : *${confianceLabel}*`,
+    ligneConfiance(confiance),
     analyse ? `\n_« ${analyse} »_` : "",
     `\n🔗 <${lien}|Voir l'analyse complète sur Elite Turf>`,
   ].filter(Boolean).join("\n");

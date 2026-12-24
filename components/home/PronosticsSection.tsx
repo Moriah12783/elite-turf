@@ -9,6 +9,7 @@ import { isJouableAfrique, getNationaleLabel } from "@/lib/pmu-api";
 import { fetchCotesPmu, favoriPmu, type FavoriPmu } from "@/lib/pmu-cotes";
 import { niveauConfiance } from "@/lib/pronostics/confiance";
 import { canAccess, plusHautAccessible } from "@/lib/auth/access";
+import { estReserve } from "@/lib/pronostics/niveau";
 import { planRadarAbonne } from "@/lib/pronostics/plan-radar";
 import PlanRadarBlock from "@/components/pronostics/PlanRadarBlock";
 import { ComplementCompact } from "@/components/pronostics/ComplementPronostic";
@@ -95,6 +96,8 @@ export default async function PronosticsSection({
       // Non authentifié
     }
   }
+
+  const estAbonne = ["STARTER", "PRO", "ELITE"].indexOf(userSubscription) !== -1;
 
   const today     = getTodayParis();
   const nowMins   = getNowParisMins();
@@ -267,24 +270,7 @@ export default async function PronosticsSection({
               qu'une course quelconque présentée comme la vedette. */}
           {carteApresCourse || (quinte && (
             <QuinteVedetteCard course={quinte} date={today}>
-              {/* Avant la course, sans pronostic publié. AVANT le 01/10/2026,
-                  passé 9h30 GMT, la carte annonçait « Pas de pronostic vedette
-                  aujourd'hui » : faux presque chaque jour (pronostics publiés
-                  25-30 min avant le départ). Seul constat toujours vrai ici :
-                  pas encore publié. */}
-              <p className="text-text-secondary text-sm mb-4">
-                Pas encore publié : le pronostic expert du Quinté+ est mis en ligne avant le départ.
-                En attendant, la{" "}
-                <Link href="/courses" className="text-gold-light font-medium underline-offset-2 hover:underline">
-                  Sélection stats gratuite
-                </Link>{" "}
-                est disponible sur chaque course.
-              </p>
-              <Link href="/pronostics" className="inline-flex items-center gap-2 px-5 py-2.5 bg-gold-primary hover:bg-gold-dark text-bg-primary font-bold text-sm rounded-xl transition-all shadow-gold">
-                <Trophy className="w-4 h-4" />
-                S&apos;abonner pour y accéder
-                <ChevronRight className="w-4 h-4" />
-              </Link>
+              <ExpertPasEncorePublie abonne={estAbonne} />
             </QuinteVedetteCard>
           ))}
 
@@ -408,7 +394,15 @@ export default async function PronosticsSection({
             pronostic publié sur le Quinté+, ou à défaut le Quinté+ lui-même
             (nos pronostics du jour sont alors juste dessous). */}
         {carteApresCourse}
-        {!carteApresCourse && !vedette && quinte && (
+        {/* Seul un gratuit est paru : le pronostic expert reste à venir. Avant
+            le 24/12/2026, la carte annonçait « nos pronostics experts sont juste
+            en dessous » dès qu'un gratuit existait. */}
+        {!carteApresCourse && !vedette && quinte && !displayList.some(estReserve) && (
+          <QuinteVedetteCard course={quinte} date={today}>
+            <ExpertPasEncorePublie abonne={estAbonne} gratuitEnDessous />
+          </QuinteVedetteCard>
+        )}
+        {!carteApresCourse && !vedette && quinte && displayList.some(estReserve) && (
           <QuinteVedetteCard course={quinte} date={today}>
             <p className="text-text-secondary text-sm mb-4">
               Partants, cotes et arrivée du Quinté+ sur sa page dédiée. Nos pronostics experts du jour sont juste en dessous.
@@ -696,6 +690,35 @@ export default async function PronosticsSection({
 }
 
 // ── Sous-composants ────────────────────────────────────────────────────
+
+/**
+ * Avant la course, sans pronostic expert publié. AVANT le 01/10/2026, passé
+ * 9h30 GMT, la carte annonçait « Pas de pronostic vedette aujourd'hui » : faux
+ * presque chaque jour (pronostics publiés 25-30 min avant le départ). Seul
+ * constat toujours vrai ici : pas encore publié.
+ *
+ * `gratuitEnDessous` : un pronostic gratuit du jour est affiché sous la carte.
+ * `abonne` : on ne propose pas de s'abonner à quelqu'un qui l'est déjà.
+ */
+function ExpertPasEncorePublie({ abonne, gratuitEnDessous = false }: { abonne: boolean; gratuitEnDessous?: boolean }) {
+  return (
+    <>
+      <p className="text-text-secondary text-sm mb-4">
+        Pas encore publié : le pronostic expert du Quinté+ est mis en ligne avant le départ.
+        En attendant, {gratuitEnDessous && "un pronostic gratuit est en accès libre plus bas sur cette page, et "}la{" "}
+        <Link href="/courses" className="text-gold-light font-medium underline-offset-2 hover:underline">
+          Sélection stats gratuite
+        </Link>{" "}
+        est disponible sur chaque course.
+      </p>
+      <Link href="/pronostics" className="inline-flex items-center gap-2 px-5 py-2.5 bg-gold-primary hover:bg-gold-dark text-bg-primary font-bold text-sm rounded-xl transition-all shadow-gold">
+        <Trophy className="w-4 h-4" />
+        {abonne ? "Voir les pronostics" : "S'abonner pour y accéder"}
+        <ChevronRight className="w-4 h-4" />
+      </Link>
+    </>
+  );
+}
 
 /** Heure d'une cote PMU (horodatage en ms), à Paris et en GMT. */
 function HeureCote({ ms }: { ms: number }) {

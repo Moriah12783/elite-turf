@@ -23,6 +23,7 @@ import { shouldShowNotreSelectionPromo } from "@/lib/courses/notre-selection";
 import { NotreSelectionPromo } from "@/components/courses/NotreSelectionPromo";
 import { canAccess, plusHautAccessible } from "@/lib/auth/access";
 import { resolveUserSubscription } from "@/lib/auth/subscription";
+import { aPronosticReserve } from "@/lib/pronostics/niveau";
 import { planRadarAbonne } from "@/lib/pronostics/plan-radar";
 import PlanRadarListe, { type ChevalAffiche } from "@/components/pronostics/PlanRadarListe";
 import { estExAequo, libelleRang, rangsEffectifs } from "@/lib/courses/rangs";
@@ -227,6 +228,9 @@ export default async function CourseDetailPage({ params }: PageProps) {
       .sort((a: any, b: any) => String(b.date_publication ?? "").localeCompare(String(a.date_publication ?? ""))),
     userSubscription,
   );
+  // Seul un pronostic RÉSERVÉ verrouille le tableau des partants pour un
+  // visiteur : un gratuit ne doit rien cacher.
+  const pronosticReserve = aPronosticReserve(c.pronostics);
   // Partants, cotes et « Sélection stats » : lib/selection/preparer.ts, source unique avec la
   // photo prise avant le départ (cron photo-selection). Cotes factices (LONACI « 1,2 », masse
   // sans pari) écartées ; course qui part dans l'heure → cotes du moment (CSV PMU de
@@ -506,10 +510,10 @@ export default async function CourseDetailPage({ params }: PageProps) {
               pronosticSelection={pronosticPublie && canAccess(pronosticPublie.niveau_acces, userSubscription) ? pronosticPublie.selection : null}
               statut={c.statut}
               genyUrl={genyUrl}
-              isVedette={!!pronosticPublie}
+              isVedette={pronosticReserve}
               isSubscribed={isSubscribed}
               statsEnrichies={statsEnrichies}
-              hasPublishedPronostic={!!pronosticPublie}
+              hasPublishedPronostic={pronosticReserve}
               notreSelection={notreSelection}
               selectionIndisponible={selectionIndisponible}
               hideNotreSelection={viewerHasAccessiblePremiumPronostic}
@@ -526,7 +530,7 @@ export default async function CourseDetailPage({ params }: PageProps) {
                   <div className="flex items-center gap-2 mb-4">
                     <Star className="w-4 h-4 text-gold-primary" fill="currentColor" />
                     <h3 className="font-serif font-semibold text-text-primary text-sm">
-                      Pronostic Expert
+                      {pronosticPublie.niveau_acces === "GRATUIT" ? "Pronostic gratuit" : "Pronostic Expert"}
                     </h3>
                     <span className={`ml-auto text-xs px-2 py-0.5 rounded-full font-semibold border ${
                       pronosticPublie.niveau_acces === "GRATUIT"
