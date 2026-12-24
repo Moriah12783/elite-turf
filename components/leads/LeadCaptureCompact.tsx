@@ -5,7 +5,7 @@
  *
  * Bloc de capture email compact pour les pages publiques à fort trafic SEO
  * (ex: /quinte-plus/[date] — Clarity 14j : 91,8% de bounce, on capte le
- * visiteur avant qu'il reparte).
+ * visiteur avant qu'il reparte). Aussi sous chaque article du blog.
  *
  * ♻️ Réutilise le pipeline leads EXISTANT à l'identique :
  *    POST /api/guide/telechargement → insert `leads` (anti-doublon 23505)
@@ -19,6 +19,7 @@
 import { useState } from "react";
 import { BookOpen, CheckCircle2, Loader2, ArrowRight } from "lucide-react";
 import { trackEvent } from "@/lib/analytics/track";
+import { marquerCapture } from "@/lib/leads/capture";
 import CreerCompteCTA from "@/components/leads/CreerCompteCTA";
 
 export default function LeadCaptureCompact({ source }: { source: string }) {
@@ -40,6 +41,7 @@ export default function LeadCaptureCompact({ source }: { source: string }) {
       });
       if (!res.ok) throw new Error("Erreur serveur");
       trackEvent("generate_lead", { source });
+      marquerCapture(() => localStorage); // le popup du site ne redemandera pas l'e-mail
       setDone(true);
     } catch {
       setError("Une erreur est survenue. Réessayez dans un instant.");
@@ -104,6 +106,9 @@ export default function LeadCaptureCompact({ source }: { source: string }) {
         </button>
       </form>
       {error && <p className="text-red-400 text-xs mt-2">{error}</p>}
+      <p className="text-text-muted text-xs mt-2">
+        Nous pourrons aussi vous écrire pour présenter nos pronostics et nos offres.
+      </p>
     </div>
   );
 }

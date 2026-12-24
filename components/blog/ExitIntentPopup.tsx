@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { X, Gift, ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
 import CreerCompteCTA from "@/components/leads/CreerCompteCTA";
+import { dejaCapture, marquerCapture } from "@/lib/leads/capture";
 
 /**
  * Exit-intent popup — se déclenche quand la souris quitte la fenêtre
@@ -11,7 +12,6 @@ import CreerCompteCTA from "@/components/leads/CreerCompteCTA";
  * jamais après une capture. `source` sert au suivi CRM (origine du lead).
  */
 const DISMISS_KEY = "lead-popup-dismissed";
-const CAPTURE_KEY = "lead-popup-captured";
 const COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000; // 7 jours
 
 export default function ExitIntentPopup({ source = "guide-gratuit" }: { source?: string }) {
@@ -23,8 +23,8 @@ export default function ExitIntentPopup({ source = "guide-gratuit" }: { source?:
 
   useEffect(() => {
     // Cap de fréquence : jamais après capture, pas avant 7 j après affichage
+    if (dejaCapture(() => localStorage)) return;
     try {
-      if (localStorage.getItem(CAPTURE_KEY) === "1") return;
       const dismissedAt = Number(localStorage.getItem(DISMISS_KEY) || 0);
       if (dismissedAt && Date.now() - dismissedAt < COOLDOWN_MS) return;
     } catch {
@@ -63,6 +63,8 @@ export default function ExitIntentPopup({ source = "guide-gratuit" }: { source?:
 
   function trigger() {
     triggered.current = true;
+    // E-mail laissé entre-temps dans un encart de la page : ne pas le redemander.
+    if (dejaCapture(() => localStorage)) return;
     try { localStorage.setItem(DISMISS_KEY, String(Date.now())); } catch {}
     setOpen(true);
   }
@@ -90,7 +92,7 @@ export default function ExitIntentPopup({ source = "guide-gratuit" }: { source?:
         setError(data.error || "Une erreur s'est produite.");
         setStatus("error");
       } else {
-        try { localStorage.setItem(CAPTURE_KEY, "1"); } catch {}
+        marquerCapture(() => localStorage);
         setStatus("success");
       }
     } catch {

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { BookOpen, CheckCircle2, ArrowRight, Loader2, Lock, TrendingUp, Users, BarChart2 } from "lucide-react";
 import PageHero from "@/components/layout/PageHero";
 import { trackEvent } from "@/lib/analytics/track";
+import { marquerCapture } from "@/lib/leads/capture";
 import CreerCompteCTA from "@/components/leads/CreerCompteCTA";
 
 const SECRETS = [
@@ -48,6 +49,7 @@ export default function GuideInitieClient({
       if (!res.ok) throw new Error("Erreur serveur");
       // 📊 Funnel : lead capturé (jamais d'email dans le dataLayer — règle anti-PII)
       trackEvent("generate_lead", { source: "guide-initie" });
+      marquerCapture(() => localStorage); // le popup du site ne redemandera pas l'e-mail
       setDone(true);
     } catch {
       setError("Une erreur est survenue. Réessayez ou contactez-nous.");
