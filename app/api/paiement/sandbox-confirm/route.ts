@@ -4,12 +4,14 @@ import { PLAN_CONFIG } from "@/types";
 import { sendEmail } from "@/lib/email";
 import { templateConfirmationPaiement } from "@/lib/email/templates/confirmation-paiement";
 
-// Route sandbox — simule la confirmation CinetPay en dev
-// À NE PAS déployer en production avec les vraies clés CinetPay
+// Route sandbox — simule la confirmation CinetPay, en développement seulement.
+// Elle active un abonnement sans vérifier de paiement : toujours refusée en
+// production, que la clé CinetPay y soit configurée ou non.
 export async function POST(req: NextRequest) {
   const isSandbox =
-    !process.env.CINETPAY_API_KEY ||
-    process.env.CINETPAY_API_KEY === "your_cinetpay_api_key";
+    process.env.NODE_ENV !== "production" &&
+    (!process.env.CINETPAY_API_KEY ||
+      process.env.CINETPAY_API_KEY === "your_cinetpay_api_key");
 
   if (!isSandbox) {
     return NextResponse.json({ error: "Sandbox désactivé en production." }, { status: 403 });
