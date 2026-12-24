@@ -13,6 +13,7 @@ import Stripe from "stripe";
 import { createServiceClient } from "@/lib/supabase/server";
 import { PLAN_CONFIG } from "@/types";
 import { recurringFromDuree } from "@/lib/stripe/renewal";
+import { formuleAutorisee } from "@/lib/plans/formule-test";
 
 const APP_URL = (process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://www.elite-turf.fr");
 
@@ -29,7 +30,7 @@ export async function POST(req: NextRequest) {
     }
 
     const plan = PLAN_CONFIG.find((p) => p.id === planId);
-    if (!plan || !plan.actif) {
+    if (!plan || !plan.actif || !(await formuleAutorisee(req, plan))) {
       return NextResponse.json({ error: "Plan introuvable ou inactif." }, { status: 404 });
     }
 

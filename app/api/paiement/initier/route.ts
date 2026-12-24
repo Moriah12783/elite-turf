@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
 import { PLAN_CONFIG } from "@/types";
+import { formuleAutorisee } from "@/lib/plans/formule-test";
 
 const CINETPAY_API_URL = "https://api-checkout.cinetpay.com/v2/payment";
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
@@ -25,7 +26,7 @@ export async function POST(req: NextRequest) {
 
     // Trouver le plan
     const plan = PLAN_CONFIG.find((p) => p.id === planId);
-    if (!plan || !plan.actif) {
+    if (!plan || !plan.actif || !(await formuleAutorisee(req, plan))) {
       return NextResponse.json(
         { error: "Plan introuvable ou inactif." },
         { status: 404 }
