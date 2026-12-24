@@ -35,6 +35,7 @@ import {
   type GenreEmail, type LiensBrouillons, type RaisonEchec,
 } from "@/lib/brouillons-quinte/email";
 import { heureGmt } from "@/lib/brouillons-quinte/commentaires";
+import { lireComplements } from "@/lib/pronostics/complement-data";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -179,7 +180,10 @@ export async function GET(req: NextRequest) {
       }
       if (garde.action === "deja_prepare") {
         // L'e-mail « prêts » a pu échouer au passage précédent : relance (sans effet s'il est parti).
-        const email = await envoyerUneFois(supabase, jour, "prets", emailRelance({ prix, heureGmt: heure, liens: liensVers(garde.idPro, garde.idElite) }));
+        // Le premier passage a pu s'arrêter avant d'écrire le 9e cheval et la lisibilité : le dire.
+        const ecrit = garde.idElite ? (await lireComplements(supabase, [garde.idElite]))[garde.idElite] : undefined;
+        const complementVide = !ecrit || (!ecrit.neuvieme_cheval && !ecrit.lisibilite);
+        const email = await envoyerUneFois(supabase, jour, "prets", emailRelance({ prix, heureGmt: heure, liens: liensVers(garde.idPro, garde.idElite), complementVide }));
         await cronLog.finish("skip", { reason: "deja_prepare", email, minutes, jour });
         return NextResponse.json({ ok: true, skipped: "deja_prepare", email });
       }

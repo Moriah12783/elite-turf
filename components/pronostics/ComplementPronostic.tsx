@@ -54,7 +54,7 @@ export function ComplementCompact({
             {c.neuvieme.numero}
           </span>
           <span className="text-text-secondary text-xs">
-            {c.neuvieme.nonPartant ? "non partant" : `à part, hors de nos ${c.taille}`}
+            {c.neuvieme.nonPartant ? "non partant" : "à part, hors sélection"}
           </span>
         </Ligne>
       )}
@@ -103,12 +103,12 @@ export function NeuviemeCheval({ complement: c }: { complement: ComplementPronos
               <p className="text-text-primary text-sm font-semibold leading-tight">
                 {neuvieme.nom || `Cheval n°${neuvieme.numero}`}
               </p>
-              {/* Course courue : plus de conseil de jeu, le score est affiché dessous. */}
-              {(neuvieme.nonPartant || !c.score) && (
+              {/* Départ donné : plus de conseil de jeu. */}
+              {(neuvieme.nonPartant || !c.partie) && (
                 <p className="text-text-secondary text-xs mt-0.5 leading-snug">
                   {neuvieme.nonPartant
                     ? "Non partant."
-                    : `Pour élargir votre champ, ou pour remplacer un de nos ${c.taille} chevaux déclaré non partant.`}
+                    : "Pour élargir votre champ, ou pour remplacer un cheval de notre sélection déclaré non partant."}
                 </p>
               )}
             </div>

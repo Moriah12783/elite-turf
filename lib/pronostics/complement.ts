@@ -34,6 +34,8 @@ export interface CourseComplement {
   /** Heure de PARIS, comme en base. */
   heure_depart?: string | null;
   jouable_afrique?: boolean | null;
+  /** `courses.statut` ; ANNULE = plus rien à jouer. */
+  statut?: string | null;
   arrivee_officielle?: number[] | null;
   arrivee_rangs?: number[] | null;
 }
@@ -58,7 +60,7 @@ export interface ScoreSelection {
   topN: number;
   /** Parmi elles, combien dans la sélection. */
   trouves: number;
-  /** La même chose avec le 9e cheval en plus ; null sans 9e cheval. */
+  /** La même chose avec le 9e cheval en plus ; null sans 9e cheval, ou si l'ajout change le nombre de places comparées. */
   trouvesAvecNeuvieme: number | null;
 }
 
@@ -68,7 +70,9 @@ export interface ComplementPronostic {
   /** « course lisible » ; null si inconnue. */
   lisibilite: string | null;
   neuvieme: { numero: number; nom: string | null; nonPartant: boolean } | null;
-  /** Chevaux de la sélection déclarés non partants (avant la course). */
+  /** Départ donné, course annulée ou résultat posé : plus aucun conseil de jeu. */
+  partie: boolean;
+  /** Chevaux de la sélection déclarés non partants (avant le départ). */
   absents: number[];
   limites: LimitesLonaci | null;
   score: ScoreSelection | null;
@@ -111,10 +115,13 @@ export function scoreSelection(
   if (selection.length === 0 || !Array.isArray(arrivee)) return null;
   const seule = detailResultat(selection, arrivee, typePari, rangs);
   if (arrivee.length < seule.topN) return null;
+  // En Simple et en Couplé, le nombre de places comparées dépend du nombre de
+  // chevaux : un cheval de plus élargirait la fenêtre et fausserait le second score.
+  const avec = neuvieme === null ? null : detailResultat(selection.concat([neuvieme]), arrivee, typePari, rangs);
   return {
     topN: seule.topN,
     trouves: seule.trouves,
-    trouvesAvecNeuvieme: neuvieme === null ? null : detailResultat(selection.concat([neuvieme]), arrivee, typePari, rangs).trouves,
+    trouvesAvecNeuvieme: avec && avec.topN === seule.topN ? avec.trouves : null,
   };
 }
 
@@ -135,16 +142,16 @@ export function complementAbonne(e: EntreeComplement): ComplementPronostic | nul
     ? scoreSelection(selection, neuviemeAbsent ? null : numero, course.arrivee_officielle, e.typePari, course.arrivee_rangs)
     : null;
 
-  const limites = !couru && course && course.jouable_afrique === true
-    ? limitesLonaci(course.date_course, course.heure_depart)
-    : null;
+  const limites = course ? limitesLonaci(course.date_course, course.heure_depart) : null;
+  const partie = couru || course?.statut === "ANNULE" || (limites !== null && e.maintenantMs >= limites.departMs);
 
   const complement: ComplementPronostic = {
     taille: selection.length,
     lisibilite: libelleLisibilite(colonnes.lisibilite),
     neuvieme: numero === null ? null : { numero, nom: (e.noms ?? {})[numero] || null, nonPartant: neuviemeAbsent },
-    absents: couru ? [] : selection.filter((n) => nonPartants.indexOf(n) !== -1),
-    limites: limites && e.maintenantMs < limites.departMs ? limites : null,
+    partie,
+    absents: partie ? [] : selection.filter((n) => nonPartants.indexOf(n) !== -1),
+    limites: !partie && course?.jouable_afrique === true ? limites : null,
     score,
   };
   const vide = !complement.lisibilite && !complement.neuvieme && complement.absents.length === 0
@@ -174,7 +181,7 @@ export function phraseAbsents(c: ComplementPronostic): string | null {
 
 /** PUR : « 4 des 5 premiers dans nos 8 chevaux ». */
 export function phraseScore(s: ScoreSelection, taille: number): string {
-  const ou = `dans nos ${taille} chevaux`;
+  const ou = taille === 1 ? "avec notre cheval" : `dans nos ${taille} chevaux`;
   if (s.trouves === s.topN) return `Les ${s.topN} premiers sont ${ou}`;
   if (s.trouves === 0) return `Aucun des ${s.topN} premiers ${ou}`;
   return `${s.trouves} des ${s.topN} premiers ${ou}`;

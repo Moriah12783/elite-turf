@@ -22,6 +22,7 @@ describe("complementAbonne — avant la course", () => {
       taille: 8,
       lisibilite: "course lisible",
       neuvieme: { numero: 11, nom: "JALON DU GERS", nonPartant: false },
+      partie: false,
       absents: [],
       limites: expect.objectContaining({ kiosqueGmt: "12:25", enLigneGmt: "12:52", departGmt: "12:55" }),
       score: null,
@@ -66,6 +67,23 @@ describe("complementAbonne — avant la course", () => {
     const depart = new Date("2026-12-22T12:55:00Z").getTime();
     expect(complement({ maintenantMs: depart })!.limites).toBeNull();
     expect(complement({ maintenantMs: depart, colonnes: null })).toBeNull();
+  });
+
+  it("entre le départ et le résultat : plus aucun conseil de remplacement", () => {
+    const c = complement({ maintenantMs: new Date("2026-12-22T13:30:00Z").getTime(), nonPartants: [8] })!;
+    expect(c).toMatchObject({ partie: true, absents: [], limites: null, score: null });
+    expect(phraseAbsents(c)).toBeNull();
+  });
+
+  it("le départ compte aussi pour une course que la LONACI ne prend pas", () => {
+    const course = { ...COURSE, jouable_afrique: false };
+    expect(complement({ course, nonPartants: [8] })).toMatchObject({ partie: false, absents: [8], limites: null });
+    expect(complement({ course, nonPartants: [8], maintenantMs: new Date("2026-12-22T13:30:00Z").getTime() })).toMatchObject({ partie: true, absents: [] });
+  });
+
+  it("course annulée : ni heure limite ni conseil de remplacement", () => {
+    expect(complement({ course: { ...COURSE, statut: "ANNULE" }, nonPartants: [8] })).toMatchObject({ partie: true, limites: null, absents: [] });
+    expect(complement({ course: { ...COURSE, statut: "PROGRAMME" } })!.limites).not.toBeNull();
   });
 
   it("un cheval de la sélection non partant : signalé ; le 9e non partant aussi", () => {
@@ -114,6 +132,11 @@ describe("scoreSelection", () => {
     expect(scoreSelection(HUIT, null, [9, 16, 11, 2, 7], "TIERCE")).toEqual({ topN: 3, trouves: 2, trouvesAvecNeuvieme: null });
   });
 
+  it("Couplé : un cheval de plus changerait le nombre de places comparées, donc pas de second score", () => {
+    expect(scoreSelection([1, 2, 3, 4], 9, [1, 2, 3, 7, 9], "COUPLE")!.trouvesAvecNeuvieme).toBeNull();
+    expect(scoreSelection([1, 2, 3], 7, [1, 2, 3, 7, 9], "SIMPLE")!.trouvesAvecNeuvieme).toBeNull();
+  });
+
   it("ex æquo à la 5e place : jamais plus de 5 trouvés (Prix de Versailles, 08/10/2026)", () => {
     const arrivee = [1, 5, 8, 4, 15, 16];
     const rangs = [1, 2, 3, 4, 5, 5];
@@ -143,6 +166,7 @@ describe("textes", () => {
     expect(s(4)).toBe("4 des 5 premiers dans nos 8 chevaux");
     expect(s(1)).toBe("1 des 5 premiers dans nos 8 chevaux");
     expect(s(0)).toBe("Aucun des 5 premiers dans nos 8 chevaux");
+    expect(phraseScore({ topN: 3, trouves: 1, trouvesAvecNeuvieme: null }, 1)).toBe("1 des 3 premiers avec notre cheval");
   });
 
   it("non-partants : le 9e est proposé s'il court", () => {

@@ -31,6 +31,7 @@ const R: ResumeBrouillons = {
     decision: "⭐ COUPLE MAITRE: 3 - 6 · 🎯 SNIPER: N°12 (9.3/1)",
     nonPartants: [],
     neuvieme: null,
+    neuviemeEcarte: null,
   },
   partants: [
     { numero: 17, nom: "IMAGE D'ATALANTE", nonPartant: false, cote: 3.8, rang: 1, exAequo: false, places: ["2", "3", "2", "2", "8", "4", "0"], fautes: 0, retenu: "Base ⭐", allocations: [59000, 96000, 44000, 59500, 21000] },
@@ -294,6 +295,20 @@ describe("brouillons Argon (spec du 16/10/2026, §11)", () => {
     const { html } = emailBrouillons({ ...R, lonaci: { kiosqueGmt: "11h25", enLigneGmt: "11h52" } }, LIENS);
     expect(html).toContain("les kiosques ferment vers 11h25 GMT, les paris en ligne à 11h52 GMT. Publiez avant 11h25");
     expect(emailBrouillons(R, LIENS).html).not.toContain("LONACI");
+  });
+
+  it("9e donné par Argon mais écarté au contrôle PMU : l'e-mail le dit", () => {
+    const { html } = emailBrouillons({ ...R, argon: { ...R.argon, neuviemeEcarte: 9 } }, LIENS);
+    expect(html).toContain("Argon donne le n°9 en 9e cheval, mais il ne correspond pas aux partants du PMU");
+    expect(html).not.toContain("➕");
+    expect(emailBrouillons(R, LIENS).html).not.toContain("Argon donne");
+  });
+
+  it("relance : signale un complément vide, et seulement dans ce cas", () => {
+    const e = { prix: "Prix X", heureGmt: "12h55", liens: LIENS };
+    expect(emailRelance({ ...e, complementVide: true }).html).toContain("Aucun 9e cheval ni lisibilité n'est enregistré");
+    expect(emailRelance({ ...e, complementVide: false }).html).not.toContain("9e cheval");
+    expect(emailRelance(e).html).not.toContain("9e cheval");
   });
 
   it("complément non enregistré : Steph est prévenu", () => {

@@ -56,17 +56,29 @@ export async function lireComplements(
 }
 
 /**
- * Efface le 9e cheval d'un pronostic dont la sélection vient d'être REMPLACÉE
- * (import en lot, publication d'un brouillon IA) : il complétait l'ancienne
- * sélection. À part de l'écriture principale, qu'une colonne absente ferait
- * échouer. Jamais d'exception.
+ * PUR : colonnes à vider quand un pronostic existant est réécrit sans passer
+ * par l'éditeur. Le 9e complétait l'ancienne sélection et reste réservé à
+ * l'Elite ; la lisibilité, elle, décrit la course : elle ne tombe que sur un
+ * pronostic GRATUIT, dont la ligne est lisible par tous.
  */
-export async function effacerNeuvieme(supabase: SupabaseClient, pronosticId: string): Promise<void> {
+export function complementPerime(niveauAcces: string, selectionRemplacee: boolean): ColonnesComplement {
+  const vider: ColonnesComplement = {};
+  if (selectionRemplacee || niveauAcces !== "ELITE") vider.neuvieme_cheval = null;
+  if (niveauAcces === "GRATUIT") vider.lisibilite = null;
+  return vider;
+}
+
+/**
+ * Vide ces colonnes, à part de l'écriture principale qu'une colonne absente
+ * ferait échouer. Rien à vider : aucune requête. Jamais d'exception.
+ */
+export async function effacerComplement(supabase: SupabaseClient, pronosticId: string, colonnes: ColonnesComplement): Promise<void> {
+  if (Object.keys(colonnes).length === 0) return;
   try {
-    const { error } = await supabase.from("pronostics").update({ neuvieme_cheval: null }).eq("id", pronosticId);
-    if (error && !estColonneAbsente(error)) console.warn("[complement] 9e cheval non effacé :", error.message);
+    const { error } = await supabase.from("pronostics").update(colonnes).eq("id", pronosticId);
+    if (error && !estColonneAbsente(error)) console.warn("[complement] complément périmé non effacé :", error.message);
   } catch (e) {
-    console.warn("[complement] 9e cheval non effacé :", e instanceof Error ? e.message : e);
+    console.warn("[complement] complément périmé non effacé :", e instanceof Error ? e.message : e);
   }
 }
 

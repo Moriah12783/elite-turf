@@ -111,6 +111,7 @@ describe("assemblerBrouillons — Prix Thémis du 16/10/2026 (édition T-90 d'Ar
       decision: "⭐ COUPLE MAITRE: 3 (NC) - 6 (4e 🔵) · 🎯 SNIPER: N°12 (NC)",
       nonPartants: [],
       neuvieme: null,
+      neuviemeEcarte: null,
     });
     expect(r.resume.allocationJour).toBe(68000);
     expect(r.resume.confiance).toBe("ELEVE");
@@ -212,6 +213,7 @@ describe("assemblerBrouillons — Prix Thémis du 16/10/2026 (édition T-90 d'Ar
       const x = ok({ argon: { ...a, coureurs: a.coureurs.map((c) => (c.numero === hors8.numero ? { ...c, nom: "AUTRE CHEVAL" } : c)) } });
       expect(x.complements.elite.neuvieme_cheval).toBeNull();
       expect(x.resume.argon.neuvieme).toBeNull();
+      expect(x.resume.argon.neuviemeEcarte).toBe(hors8.numero);
     });
 
     it("heures limites LONACI seulement si la LONACI prend la course", () => {

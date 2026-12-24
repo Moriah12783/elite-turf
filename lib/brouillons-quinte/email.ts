@@ -88,6 +88,8 @@ export interface ResumeBrouillons {
     nonPartants: ChevalResume[];
     /** 9e cheval scellé, contrôlé au PMU ; null si Argon n'en donne pas. */
     neuvieme: (ChevalResume & { nonPartant: boolean }) | null;
+    /** N° donné par Argon mais écarté : absent du PMU ou nom différent. */
+    neuviemeEcarte: number | null;
   };
   /** Tous les chevaux, classés par cote, non-partants à la fin. */
   partants: LigneMusique[];
@@ -276,6 +278,9 @@ export function emailBrouillons(
     `<p>${r.releve ? `Cotes PMU relevées à ${r.releve} GMT` : "Cotes PMU"} · confiance proposée : ${LIBELLES_CONFIANCE[r.confiance]}.</p>`,
     blocSelection("Pro", r.pro),
     blocSelection("Elite", r.elite, r.argon.neuvieme),
+    r.argon.neuviemeEcarte !== null
+      ? `<p>⚠️ Argon donne le n°${r.argon.neuviemeEcarte} en 9e cheval, mais il ne correspond pas aux partants du PMU : il n'est pas enregistré. Vous pouvez le saisir dans l'éditeur.</p>`
+      : "",
     complementsEcrits ? "" : "<p>⚠️ Le 9e cheval et la lisibilité n'ont pas été enregistrés : les abonnés ne les verront pas sur ce pronostic.</p>",
     blocAvisArgon(r.argon),
   ];
@@ -291,12 +296,17 @@ export function emailBrouillons(
 }
 
 /** Les brouillons existent mais l'e-mail « prêts » n'est pas parti : rappel court avec les liens. */
-export function emailRelance(e: { prix: string; heureGmt: string; liens: LiensBrouillons }): { subject: string; html: string } {
+export function emailRelance(e: {
+  prix: string; heureGmt: string; liens: LiensBrouillons;
+  /** Ni 9e cheval ni lisibilité en base : l'exécution a pu s'arrêter avant de les écrire. */
+  complementVide?: boolean;
+}): { subject: string; html: string } {
   return {
     subject: `Brouillons du Quinté+ prêts — ${e.prix} (${e.heureGmt} GMT)`,
     html: [
       `<p>Les brouillons du Quinté+ (${echapper(e.prix)}, départ ${e.heureGmt} GMT) sont prêts ; le premier envoi de cet e-mail a échoué.</p>`,
       blocLiens(e.liens),
+      e.complementVide ? "<p>⚠️ Aucun 9e cheval ni lisibilité n'est enregistré : les abonnés ne les verront pas. Le 9e peut être saisi dans l'éditeur du pronostic Elite.</p>" : "",
       "<p>Rien n'est publié : relisez, puis cliquez « Publier ».</p>",
     ].filter(Boolean).join("\n"),
   };

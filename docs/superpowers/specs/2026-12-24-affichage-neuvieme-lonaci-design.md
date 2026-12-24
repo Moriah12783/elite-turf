@@ -19,6 +19,9 @@ Date : 24/12/2026. Demande de Steph : « Préparer l'affichage ».
 - Le 9e cheval ne compte jamais dans la sélection, dans `resultat` ni dans les statistiques publiques. Deux scores séparés.
 - Aucun pourcentage, aucune probabilité, pas de nom de moteur (spec du 16/10/2026, §9).
 - Kiosque : environ 30 min avant le départ, observé dans un point de vente, non officiel. En ligne : 3 min. Source unique : `lib/turf/lonaci-fermeture.ts`.
+- Passé l'heure du kiosque, on écrit « sans doute fermé » : le délai n'est pas officiel. Seul le pari en ligne est dit « fermé ».
+- Dès le départ, ou si la course est annulée : plus aucun conseil de jeu ni heure limite.
+- Sélection remplacée, niveau baissé ou course changée : le 9e cheval est vidé (`complementPerime`, éditeur admin).
 - Visiteur, abonnement expiré ou niveau insuffisant : rien n'est lu en base, rien n'est affiché.
 
 ## Données

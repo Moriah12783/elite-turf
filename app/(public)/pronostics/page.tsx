@@ -135,7 +135,7 @@ export default async function PronosticsPage({ searchParams }: PageProps) {
       course:courses(
         id, libelle, date_course, heure_depart,
         distance_metres, categorie, terrain, nb_partants,
-        paris_disponibles, jouable_afrique, arrivee_officielle, arrivee_rangs,
+        paris_disponibles, jouable_afrique, statut, arrivee_officielle, arrivee_rangs,
         hippodrome:hippodromes(nom, pays)
       )
     `
@@ -198,7 +198,7 @@ export default async function PronosticsPage({ searchParams }: PageProps) {
   const lisibles = idsLisibles(cartes, userSubscription);
   const [colonnes, nonPartants] = await Promise.all([
     lireComplements(supabase, lisibles),
-    lireNonPartants(supabase, pronosticsAujourdhui
+    lireNonPartants(supabase, cartes
       .filter((p: any) => p.course?.id && lisibles.indexOf(p.id) !== -1)
       .map((p: any) => p.course.id)
       .filter((id: string, i: number, t: string[]) => t.indexOf(id) === i)),

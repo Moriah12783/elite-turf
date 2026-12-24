@@ -166,7 +166,8 @@ function tableauPartants(
 
 /**
  * PUR : le 9e cheval d'Argon confronté au PMU. null si Argon n'en donne pas ou
- * si le nom ne correspond pas (jamais bloquant : seuls les 8 le sont).
+ * si le nom ne correspond pas (jamais bloquant : seuls les 8 le sont ; l'e-mail
+ * dit alors qu'il a été écarté).
  */
 function neuviemeControle(argon: CourseArgon, participants: ParticipantPmu[]): { numero: number; nom: string; nonPartant: boolean } | null {
   const numero = argon.t90.neuvieme;
@@ -283,6 +284,7 @@ export function assemblerBrouillons(e: EntreeAssemblage): ResultatAssemblage {
         decision: e.argon.decision,
         nonPartants: comp.nonPartants.map(resume),
         neuvieme,
+        neuviemeEcarte: neuvieme ? null : e.argon.t90.neuvieme,
       },
       partants: tableauPartants(participants, rangs, comp, e.allocations ?? null),
       textes: { courte, pro: textePro, elite: texteElite },

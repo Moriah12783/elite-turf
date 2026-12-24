@@ -119,7 +119,7 @@ export default async function PronosticDetailPage({ params }: PageProps) {
       course:courses(
         id, libelle, date_course, heure_depart,
         distance_metres, categorie, terrain, nb_partants,
-        arrivee_officielle, arrivee_rangs, jouable_afrique,
+        arrivee_officielle, arrivee_rangs, jouable_afrique, statut,
         hippodrome:hippodromes(nom, pays, ville),
         partants(id, numero, nom_cheval, jockey, cote, musique, non_partant)
       )

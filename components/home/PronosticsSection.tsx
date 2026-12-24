@@ -105,10 +105,10 @@ export default async function PronosticsSection({
     .from("pronostics")
     .select(`
       id, niveau_acces, type_pari, confiance, analyse_courte, selection, nb_vues, date_publication,
-      selection_detail, plan_de_jeu,
+      selection_detail, plan_de_jeu, resultat,
       course:courses(
         id, libelle, heure_depart, numero_reunion, numero_course, date_course,
-        paris_disponibles, jouable_afrique,
+        paris_disponibles, jouable_afrique, statut, arrivee_officielle, arrivee_rangs,
         hippodrome:hippodromes(nom, pays)
       )
     `)
@@ -373,6 +373,7 @@ export default async function PronosticsSection({
       abonnement:  userSubscription,
       selection:   p?.selection,
       typePari:    p?.type_pari,
+      resultat:    p?.resultat,
       colonnes:    colonnes[p?.id],
       course:      c,
       nonPartants: c ? nonPartants[c.id] : null,

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { effacerNeuvieme, idsLisibles, lireComplements, lireNonPartants } from "./complement-data";
+import { complementPerime, effacerComplement, idsLisibles, lireComplements, lireNonPartants } from "./complement-data";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -69,18 +69,34 @@ describe("lireNonPartants", () => {
   });
 });
 
-describe("effacerNeuvieme", () => {
-  it("n'efface que le 9e cheval du pronostic visé", async () => {
+describe("complementPerime", () => {
+  it("sélection remplacée : le 9e tombe, la lisibilité de la course reste", () => {
+    expect(complementPerime("ELITE", true)).toEqual({ neuvieme_cheval: null });
+  });
+  it("même sélection en ELITE : rien à vider", () => {
+    expect(complementPerime("ELITE", false)).toEqual({});
+  });
+  it("niveau baissé avec la même sélection : le 9e tombe ; en GRATUIT, la lisibilité aussi", () => {
+    expect(complementPerime("PRO", false)).toEqual({ neuvieme_cheval: null });
+    expect(complementPerime("GRATUIT", false)).toEqual({ neuvieme_cheval: null, lisibilite: null });
+  });
+});
+
+describe("effacerComplement", () => {
+  it("vide seulement les colonnes demandées du pronostic visé ; rien à vider = aucune requête", async () => {
     const appels: unknown[][] = [];
-    await effacerNeuvieme(client({ error: null }, appels), "p1");
+    await effacerComplement(client({ error: null }, appels), "p1", {});
+    expect(appels).toEqual([]);
+    await effacerComplement(client({ error: null }, appels), "p1", { neuvieme_cheval: null });
     expect(appels).toEqual([["from", "pronostics"], ["update", { neuvieme_cheval: null }], ["eq", "id", "p1"]]);
   });
   it("colonne absente : silencieux ; autre erreur ou panne : signalé, jamais d'exception", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    await effacerNeuvieme(client({ error: { code: "PGRST204", message: "colonne inconnue" } }), "p1");
+    const vider = { neuvieme_cheval: null };
+    await effacerComplement(client({ error: { code: "PGRST204", message: "colonne inconnue" } }), "p1", vider);
     expect(warn).not.toHaveBeenCalled();
-    await effacerNeuvieme(client({ error: { code: "57014", message: "timeout" } }), "p1");
-    await effacerNeuvieme(client(new Error("x")), "p1");
+    await effacerComplement(client({ error: { code: "57014", message: "timeout" } }), "p1", vider);
+    await effacerComplement(client(new Error("x")), "p1", vider);
     expect(warn).toHaveBeenCalledTimes(2);
   });
 });

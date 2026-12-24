@@ -28,7 +28,7 @@ export async function PATCH(
     const {
       course_id, niveau_acces, type_pari, confiance,
       analyse_courte, analyse_texte, selection, selection_detail, publie,
-      resultat, date_publication, neuvieme_cheval,
+      resultat, date_publication, neuvieme_cheval, lisibilite,
     } = body;
 
     // Validation minimale
@@ -55,6 +55,8 @@ export async function PATCH(
         // 9e cheval : ELITE seulement, jamais un cheval de la sélection (→ null).
         // Le formulaire n'envoie le champ que si la colonne existe en base.
         ...(neuvieme_cheval === undefined ? {} : { neuvieme_cheval: neuviemeValide(neuvieme_cheval, selection, niveau_acces) }),
+        // Lisibilité : décrit la course, l'éditeur peut seulement la vider (course changée, pronostic gratuit).
+        ...(lisibilite === null ? { lisibilite: null } : {}),
         publie,
         resultat,
         date_publication,
