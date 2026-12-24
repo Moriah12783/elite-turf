@@ -76,35 +76,46 @@ export async function desabonner(
 
   const lue = (ligne as { email: string | null } | null)?.email ?? "";
   if (!normaliserAdresse(lue)) return "inconnu";
-  const adresses = Array.from(new Set([lue, normaliserAdresse(lue)]));
   const date = maintenant.toISOString();
 
-  const [contact, compte] = await Promise.all([
-    client.from("leads")
-      .update({ unsubscribed_at: date })
-      .in("email", adresses)
-      .is("unsubscribed_at", null),
-    client.from("profiles")
-      .update({ email_opted_out: true, email_opted_out_at: date })
-      .in("email", adresses)
-      .eq("email_opted_out", false),
-  ]);
-  return contact.error || compte.error ? "erreur" : "ok";
+  // `.eq` et non `.in` : une adresse piégée (guillemet, virgule) y reste une seule valeur.
+  const ecritures = await Promise.all(
+    Array.from(new Set([lue, normaliserAdresse(lue)])).flatMap((adresse) => [
+      client.from("leads")
+        .update({ unsubscribed_at: date })
+        .eq("email", adresse)
+        .is("unsubscribed_at", null),
+      client.from("profiles")
+        .update({ email_opted_out: true, email_opted_out_at: date })
+        .eq("email", adresse)
+        .eq("email_opted_out", false),
+    ]),
+  );
+  return ecritures.some((e) => e.error) ? "erreur" : "ok";
 }
 
 const LOT = 100;
 
 /**
+ * Le formulaire public enregistre tout texte contenant « @ ». Un guillemet suivi
+ * d'une parenthèse coupe la liste `.in()` SANS erreur : les adresses suivantes
+ * passeraient pour « non désabonnées ». Une adresse géante, elle, fait échouer la lecture.
+ */
+const RE_ADRESSE_VERIFIABLE = /^[^\s"(),\\]{3,254}$/;
+
+/**
  * Parmi ces adresses, celles qui se sont désabonnées, d'un côté ou de l'autre.
- * Pour les envois automatiques (bienvenue, relances). Lève une erreur si une
- * lecture échoue : dans le doute, l'appelant n'envoie rien.
+ * Pour les envois automatiques (bienvenue, relances). Dans le doute, rien ne part :
+ * une adresse impossible à vérifier est rendue comme désabonnée, et une lecture
+ * en échec lève une erreur.
  */
 export async function lireAdressesDesabonnees(
   client: SupabaseClient,
   emails: readonly (string | null | undefined)[],
 ): Promise<Set<string>> {
-  const adresses = Array.from(new Set(emails.map(normaliserAdresse).filter(Boolean)));
-  const stop = new Set<string>();
+  const toutes = Array.from(new Set(emails.map(normaliserAdresse).filter(Boolean)));
+  const adresses = toutes.filter((a) => RE_ADRESSE_VERIFIABLE.test(a));
+  const stop = new Set(toutes.filter((a) => !RE_ADRESSE_VERIFIABLE.test(a)));
   for (let i = 0; i < adresses.length; i += LOT) {
     const lot = adresses.slice(i, i + LOT);
     const lectures = await Promise.all([

@@ -77,6 +77,15 @@ describe("adresses désabonnées, pour les envois automatiques", () => {
   it("un « stop » noté d'un seul côté suffit", async () => {
     expect(await lireAdressesDesabonnees(fausseBase(tables()), ["A@x.fr ", "b@x.fr", "c@x.fr", null])).toEqual(new Set(["a@x.fr", "b@x.fr"]));
   });
+  it("adresse piégée ou géante : écartée sans être envoyée à la base, les autres restent vérifiées", async () => {
+    const piegees = ['x@x.fr") or ("1"="1', "a,b@x.fr", "a\\b@x.fr", `${"a".repeat(20000)}@x.fr`];
+    const demandees: unknown[] = [];
+    const t = tables();
+    const vraie = fausseBase(t) as unknown as { from: (table: string) => { in: (c: string, v: unknown[]) => unknown } };
+    const espion = { from: (table: string) => { const q = vraie.from(table); const dans = q.in; q.in = (c, v) => { demandees.push(...v); return dans(c, v); }; return q; } } as unknown as SupabaseClient;
+    expect(await lireAdressesDesabonnees(espion, [...piegees, "b@x.fr", "c@x.fr", "o'neil+turf@x.fr"])).toEqual(new Set([...piegees, "b@x.fr"]));
+    expect(new Set(demandees)).toEqual(new Set(["b@x.fr", "c@x.fr", "o'neil+turf@x.fr"]));
+  });
   it("lit toutes les adresses, au-delà d'un lot", async () => {
     const t = { leads: [] as Ligne[], profiles: Array.from({ length: 250 }, (_, i) => ({ email: `p${i}@x.fr`, email_opted_out: true })) as Ligne[] };
     expect((await lireAdressesDesabonnees(fausseBase(t), t.profiles.map((p) => p.email as string))).size).toBe(250);
