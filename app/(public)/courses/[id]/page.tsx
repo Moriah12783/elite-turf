@@ -26,6 +26,9 @@ import { resolveUserSubscription } from "@/lib/auth/subscription";
 import { planRadarAbonne } from "@/lib/pronostics/plan-radar";
 import PlanRadarListe, { type ChevalAffiche } from "@/components/pronostics/PlanRadarListe";
 import { estExAequo, libelleRang, rangsEffectifs } from "@/lib/courses/rangs";
+import { ComplementCompact } from "@/components/pronostics/ComplementPronostic";
+import { complementAbonne } from "@/lib/pronostics/complement";
+import { idsLisibles, lireComplements } from "@/lib/pronostics/complement-data";
 
 export const dynamic = "force-dynamic";
 
@@ -117,7 +120,7 @@ export default async function CourseDetailPage({ params }: PageProps) {
       pronostics(
         id, niveau_acces, type_pari, selection,
         confiance, analyse_courte, publie, date_publication,
-        selection_detail, plan_de_jeu
+        selection_detail, plan_de_jeu, resultat
       )
     `)
     .eq("id", params.id)
@@ -257,6 +260,24 @@ export default async function CourseDetailPage({ params }: PageProps) {
   for (const pt of allPartants) {
     if (pt?.numero != null) nomsChevaux[pt.numero] = { nom: pt.nom_cheval };
   }
+  // 9e cheval, lisibilité, heures limites LONACI et score réel, sous la sélection.
+  const maintenantMs = Date.now();
+  const colonnesPronostic = pronosticPublie
+    ? await lireComplements(createServiceClient(), idsLisibles([pronosticPublie], userSubscription))
+    : {};
+  const complement = pronosticPublie
+    ? complementAbonne({
+        niveauAcces: pronosticPublie.niveau_acces,
+        abonnement:  userSubscription,
+        selection:   pronosticPublie.selection,
+        typePari:    pronosticPublie.type_pari,
+        resultat:    pronosticPublie.resultat,
+        colonnes:    colonnesPronostic[pronosticPublie.id],
+        course:      c,
+        nonPartants: nonPartants.map((pt: any) => pt.numero),
+        maintenantMs,
+      })
+    : null;
   // Anti-cannibalisation : si le visiteur a accès au pronostic premium publié
   // de cette course, on lui masque la « Notre sélection » gratuite (clone du
   // produit payé). Visible pour tous ailleurs.
@@ -543,6 +564,7 @@ export default async function CourseDetailPage({ params }: PageProps) {
                           })}
                         </div>
                         )}
+                        {complement && <ComplementCompact complement={complement} maintenantMs={maintenantMs} />}
                       </div>
                       <p className="text-text-secondary text-xs leading-relaxed italic mb-4">
                         &ldquo;{pronosticPublie.analyse_courte}&rdquo;

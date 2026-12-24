@@ -53,3 +53,13 @@ export const TIERS: Record<CleNiveau, { label: string; consigne: string; chip: s
     text: "text-text-muted",
   },
 };
+
+/**
+ * Le 9e cheval : hors de la sélection, donc pas un niveau du plan de jeu.
+ * Bordure en pointillés = « à part ». Même style sur les pronostics et le guide.
+ */
+export const NEUVIEME = {
+  consigne: "À part, hors de notre sélection",
+  chip: "bg-orange-500/10 text-orange-300 border-dashed border-orange-400/60",
+  text: "text-orange-300",
+};

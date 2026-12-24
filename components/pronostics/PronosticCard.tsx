@@ -10,6 +10,9 @@ import type { PronosticLevel, SubscriptionStatus, BetType, Confidence, Pronostic
 import { canAccess } from "@/lib/auth/access";
 import { planRadarAbonne, type PlanDeJeuLike, type SelectionDetailLike } from "@/lib/pronostics/plan-radar";
 import PlanRadarBlock from "./PlanRadarBlock";
+import { ComplementCompact } from "./ComplementPronostic";
+import type { ComplementPronostic } from "@/lib/pronostics/complement";
+import { heureGmtDepuisParis } from "@/lib/seo/dates";
 import { libelleDateCourse, estDuJour, estPassee } from "@/lib/pronostics/date-affichage";
 
 interface PronosticCardProps {
@@ -43,6 +46,10 @@ interface PronosticCardProps {
     } | null;
   };
   userSubscription: SubscriptionStatus;
+  /** 9e cheval, lisibilité, heures LONACI et score : calculés par la page (`complementAbonne`). */
+  complement?: ComplementPronostic | null;
+  /** Heure du serveur au rendu, pour l'état des heures limites. */
+  maintenantMs?: number;
 }
 
 // canAccess() : source unique dans "@/lib/auth/access" (importée en tête).
@@ -62,7 +69,7 @@ const CATEGORIE_COLORS: Record<string, string> = {
   OBSTACLE: "bg-orange-500/10 text-orange-400 border-orange-500/20",
 };
 
-export default function PronosticCard({ pronostic: p, userSubscription }: PronosticCardProps) {
+export default function PronosticCard({ pronostic: p, userSubscription, complement = null, maintenantMs = 0 }: PronosticCardProps) {
   const hasAccess = canAccess(p.niveau_acces, userSubscription);
   const conf = CONFIDENCE_CONFIG[p.confiance];
   // Si le résultat est EN_ATTENTE mais que la date de course est passée → "Non actualisé"
@@ -190,6 +197,12 @@ export default function PronosticCard({ pronostic: p, userSubscription }: Pronos
                 <span className="whitespace-nowrap">{libelleDateCourse(dateCourse)} ·</span>
               )}
               {p.course.heure_depart.slice(0, 5)}
+              {/* Le jour même, l'heure GMT aussi : les heures limites LONACI sont en GMT. */}
+              {courseDuJour && heureGmtDepuisParis(dateCourse, p.course.heure_depart) && (
+                <span className="text-text-secondary font-normal whitespace-nowrap">
+                  Paris · {heureGmtDepuisParis(dateCourse, p.course.heure_depart)} GMT
+                </span>
+              )}
             </div>
             {p.course.distance_metres ? (
               <span className="text-text-muted text-xs">{p.course.distance_metres}m</span>
@@ -259,6 +272,12 @@ export default function PronosticCard({ pronostic: p, userSubscription }: Pronos
             </div>
           )}
         </div>
+        )}
+
+        {complement && (
+          <div className="mb-4 -mt-2">
+            <ComplementCompact complement={complement} maintenantMs={maintenantMs} />
+          </div>
         )}
 
         {/* ── Analyse ── */}

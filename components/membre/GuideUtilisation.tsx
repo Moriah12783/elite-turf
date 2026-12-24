@@ -1,6 +1,8 @@
 import { BookOpen, Star, ChevronDown, Target } from "lucide-react";
 import type { CleNiveau } from "@/lib/pronostics/plan-radar";
-import { TIERS } from "@/components/pronostics/plan-radar-tiers";
+import { NEUVIEME, TIERS } from "@/components/pronostics/plan-radar-tiers";
+import { libelleLisibilite } from "@/lib/pronostics/complement";
+import { LONACI_EN_LIGNE_MIN, LONACI_KIOSQUE_MIN } from "@/lib/turf/lonaci-fermeture";
 
 /**
  * Guide « Exploiter vos pronostics » — espace membre.
@@ -75,6 +77,30 @@ function Categorie({ c }: { c: ReturnType<typeof categorie> }) {
     </div>
   );
 }
+
+/** Ce qui s'affiche à côté de la sélection (components/pronostics/ComplementPronostic.tsx). */
+const A_COTE = [
+  {
+    titre: "Le 9e cheval (offre Elite)",
+    texte: NEUVIEME.text,
+    detail: "Affiché à part, dans un encadré en pointillés : il ne fait pas partie de notre sélection. Il sert à élargir votre champ, ou à remplacer un de nos chevaux déclaré non partant.",
+  },
+  {
+    titre: "La lisibilité de la course",
+    texte: "text-text-primary",
+    detail: `Quatre niveaux : ${[1, 2, 3, 4].map(libelleLisibilite).join(", ")}. Plus la course est ouverte, plus l'arrivée est difficile à prévoir : élargissez votre champ ou réduisez votre mise.`,
+  },
+  {
+    titre: "L'heure limite pour jouer (LONACI)",
+    texte: "text-gold-light",
+    detail: `En ligne, jusqu'à ${LONACI_EN_LIGNE_MIN} minutes avant le départ. En kiosque, environ ${LONACI_KIOSQUE_MIN} minutes avant : cela dépend du point de vente, vérifiez auprès du vôtre. Les heures sont affichées en GMT, seulement pour les courses que la LONACI propose.`,
+  },
+  {
+    titre: "Le score après la course",
+    texte: "text-text-primary",
+    detail: "Combien des premiers étaient dans notre sélection. Le 9e cheval est compté à part, jamais dans ce score.",
+  },
+];
 
 /** Une formule de jeu : quels chevaux prendre en base, quoi associer. */
 const FORMULES = [
@@ -190,10 +216,28 @@ export default function GuideUtilisation() {
           </div>
         </section>
 
-        {/* ── 2. Composer ses jeux ──────────────────────────────────── */}
+        {/* ── 2. À côté de la sélection ─────────────────────────────── */}
         <section>
           <h3 className="font-serif font-bold text-text-primary text-base mb-1">
-            2. Composer vos jeux
+            2. Lire ce qui accompagne la sélection
+          </h3>
+          <p className="text-text-muted text-xs mb-4">
+            Chaque information n&apos;apparaît que lorsqu&apos;elle est disponible.
+          </p>
+          <div className="space-y-3">
+            {A_COTE.map((a) => (
+              <div key={a.titre} className="rounded-xl border border-border bg-bg-elevated/40 p-3.5">
+                <p className={`text-sm font-bold leading-tight ${a.texte}`}>{a.titre}</p>
+                <p className="text-text-secondary text-xs mt-1 leading-relaxed">{a.detail}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* ── 3. Composer ses jeux ──────────────────────────────────── */}
+        <section>
+          <h3 className="font-serif font-bold text-text-primary text-base mb-1">
+            3. Composer vos jeux
           </h3>
           <p className="text-text-muted text-xs mb-4">
             Toujours partir du pivot, puis élargir selon le pari visé.
