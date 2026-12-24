@@ -26,7 +26,11 @@ export interface CourseArgon {
    * EN_ATTENTE_COTES, PARTIELLE (depuis le 19/10 au soir) ; null pour l'ancien format.
    * `argon8` n'a ses 8 chevaux garantis que si `sealed`.
    */
-  t90: { argon8: number[]; sealed: boolean; lockGmt: string | null; statut: string | null; prono: PronoArgon | null; indice: IndiceArgon | null };
+  t90: {
+    argon8: number[]; sealed: boolean; lockGmt: string | null; statut: string | null; prono: PronoArgon | null; indice: IndiceArgon | null;
+    /** 9e cheval scellé (`regret_quinte`), jamais dans argon8 ; null si absent ou inexploitable (lecture souple). */
+    neuvieme: number | null;
+  };
   coureurs: CoureurArgon[];
   /** 1 à 5. */
   etoiles: number;
@@ -129,6 +133,11 @@ export function lireIndiceArgon(i: any): IndiceArgon | null {
   return { niveau, masse8Pct: masse === undefined || masse === null || masse <= 0 || masse > 100 ? null : masse };
 }
 
+/** PUR : 9e cheval scellé, lu souplement ; null s'il est absent, déjà dans les 8 ou inconnu d'Argon. */
+function lireNeuviemeArgon(v: unknown, argon8: number[], coureurs: CoureurArgon[]): number | null {
+  return entierPositif(v) && argon8.indexOf(v) === -1 && coureurs.some((c) => c.numero === v) ? v : null;
+}
+
 /** PUR : la course retenue, lue strictement ; null si un champ n'a pas le format attendu. */
 function lireCourse(r: any): CourseArgon | null {
   const t90 = r?.editions_schedule?.T90;
@@ -170,7 +179,12 @@ function lireCourse(r: any): CourseArgon | null {
     reunion: r.reunion,
     course: r.course_num,
     hippodrome: r.hippodrome,
-    t90: { argon8: argon8.slice(), sealed: t90.sealed, lockGmt, statut, prono: t90.sealed ? lirePronoArgon(t90.prono) : null, indice: t90.sealed ? lireIndiceArgon(t90.indice) : null },
+    t90: {
+      argon8: argon8.slice(), sealed: t90.sealed, lockGmt, statut,
+      prono: t90.sealed ? lirePronoArgon(t90.prono) : null,
+      indice: t90.sealed ? lireIndiceArgon(t90.indice) : null,
+      neuvieme: t90.sealed ? lireNeuviemeArgon(t90.regret_quinte, argon8, coureurs) : null,
+    },
     coureurs,
     etoiles,
     deconseillee: r.is_no_bet,

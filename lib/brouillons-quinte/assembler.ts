@@ -15,6 +15,7 @@ import { composerArgon, confianceBrouillon, type CompositionArgon } from "./comp
 import { analyseCourte, analyseComplete, heureGmt, type AvisArgon, type ChevalCommente, type ContexteCourse } from "./commentaires";
 import type { RaisonEchec, ResumeBrouillons, ChevalResume, LigneMusique } from "./email";
 import { dernieresPlaces, estFaute } from "./musique";
+import { limitesLonaci } from "@/lib/turf/lonaci-fermeture";
 
 /** Partant de la base, tel que la route le lit. */
 export interface PartantBase {
@@ -71,6 +72,16 @@ export interface LigneBrouillon {
   auteur_id: null;
 }
 
+/**
+ * Complément montré aux abonnés à côté de la sélection (lib/pronostics/complement.ts).
+ * À part de `LigneBrouillon` : la route l'écrit APRÈS les brouillons, pour qu'une
+ * colonne absente ou refusée ne les empêche jamais d'exister.
+ */
+export interface ComplementBrouillon {
+  neuvieme_cheval: number | null;
+  lisibilite: number | null;
+}
+
 export interface EntreeAssemblage {
   courseId: string;
   /** Contexte de la course ; l'heure du relevé des cotes est calculée ici. */
@@ -79,10 +90,15 @@ export interface EntreeAssemblage {
   argon: CourseArgon;
   /** Allocations des dernières courses par numéro ; absentes ou null = PMU muet, rien n'est bloqué. */
   allocations?: AllocationsPmu | null;
+  /** `courses.jouable_afrique === true` : la LONACI prend cette course, l'e-mail donne ses heures limites. */
+  jouableLonaci?: boolean;
 }
 
 export type ResultatAssemblage =
-  | { ok: true; pro: LigneBrouillon; elite: LigneBrouillon; resume: ResumeBrouillons }
+  | {
+      ok: true; pro: LigneBrouillon; elite: LigneBrouillon; resume: ResumeBrouillons;
+      complements: { pro: ComplementBrouillon; elite: ComplementBrouillon };
+    }
   | { ok: false; raison: RaisonEchec };
 
 /** PUR : rang au marché des partants cotés : cote croissante, à égalité le numéro. */
@@ -146,6 +162,18 @@ function tableauPartants(
   return cotes.map((p) => ligne(p, rangs[p.numero]))
     .concat(sansCote.map((p) => ligne(p, null)))
     .concat(nonPartants.map((p) => ligne(p, null)));
+}
+
+/**
+ * PUR : le 9e cheval d'Argon confronté au PMU. null si Argon n'en donne pas ou
+ * si le nom ne correspond pas (jamais bloquant : seuls les 8 le sont).
+ */
+function neuviemeControle(argon: CourseArgon, participants: ParticipantPmu[]): { numero: number; nom: string; nonPartant: boolean } | null {
+  const numero = argon.t90.neuvieme;
+  const coureur = argon.coureurs.find((c) => c.numero === numero);
+  const pmu = participants.find((p) => p.numero === numero);
+  if (numero === null || !coureur || !pmu || !memeNom(nomCheval(coureur.nom), nomCheval(pmu.nom))) return null;
+  return { numero, nom: pmu.nom, nonPartant: pmu.nonPartant };
 }
 
 export function assemblerBrouillons(e: EntreeAssemblage): ResultatAssemblage {
@@ -220,8 +248,17 @@ export function assemblerBrouillons(e: EntreeAssemblage): ResultatAssemblage {
   const textePro = analyseComplete(ctx, "PRO", comp.bases.map(commente), comp.valuesPro.map(commente), []);
   const texteElite = analyseComplete(ctx, "ELITE", comp.bases.map(commente), comp.valuesElite.map(commente), comp.associes.map(commente), avis);
 
+  const neuvieme = neuviemeControle(e.argon, participants);
+  const lisibilite = e.argon.t90.indice ? e.argon.t90.indice.niveau : null;
+  const limites = e.jouableLonaci === true ? limitesLonaci(e.ctx.dateISO, e.ctx.heureParis) : null;
+
   return {
     ok: true,
+    complements: {
+      // Le 9e cheval est réservé à l'Elite : il n'est jamais écrit sur la ligne Pro.
+      pro: { neuvieme_cheval: null, lisibilite },
+      elite: { neuvieme_cheval: neuvieme && !neuvieme.nonPartant ? neuvieme.numero : null, lisibilite },
+    },
     pro: ligne("PRO", comp.valuesPro, [], textePro),
     elite: ligne("ELITE", comp.valuesElite, comp.associes, texteElite),
     resume: {
@@ -231,6 +268,7 @@ export function assemblerBrouillons(e: EntreeAssemblage): ResultatAssemblage {
       reunion: e.ctx.reunion,
       course: e.ctx.course,
       heureGmt: heureGmt(e.ctx.departUtc.getTime()),
+      lonaci: limites ? { kiosqueGmt: heureGmt(limites.kiosqueMs), enLigneGmt: heureGmt(limites.enLigneMs) } : null,
       releve: releveCotes === null ? null : heureGmt(releveCotes),
       confiance,
       allocationJour: e.ctx.coursePmu ? e.ctx.coursePmu.allocation : null,
@@ -244,6 +282,7 @@ export function assemblerBrouillons(e: EntreeAssemblage): ResultatAssemblage {
         deconseillee: e.argon.deconseillee,
         decision: e.argon.decision,
         nonPartants: comp.nonPartants.map(resume),
+        neuvieme,
       },
       partants: tableauPartants(participants, rangs, comp, e.allocations ?? null),
       textes: { courte, pro: textePro, elite: texteElite },
