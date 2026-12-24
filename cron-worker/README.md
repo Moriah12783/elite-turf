@@ -149,7 +149,6 @@ Réponse :
 | `45 5 * * *` | `/api/cron/ia-pronostics` | Génération IA pronostics nuit |
 | `0 7 * * *` | `/api/cron/ia-auto-publish` | Publication IA matin |
 | `0 19 * * *` | `/api/cron/ia-rapport-soir` | Rapport IA soir |
-| `45 9 * * *` | `/api/cron/pronostic-gratuit` | Pronostic gratuit du jour |
 | `41 7` + `37 11` | `/api/cron/lonaci-sync` | Sync programme LONACI (CI) |
 | `27 9` + `47 11` + `13 13` + `13 15` | `/api/cron/enrichir-partants` | Enrichissement partants |
 | `43 17 * * *` | `/api/cron/pmu-demain` | Programme du lendemain |

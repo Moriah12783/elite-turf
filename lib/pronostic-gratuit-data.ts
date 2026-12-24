@@ -1,6 +1,6 @@
 /**
  * lib/pronostic-gratuit-data.ts — prépare le pronostic gratuit du jour.
- * Même chemin pour le cron et la page admin. Lecture seule : rien n'est publié ici.
+ * Lecture seule : rien n'est publié ici.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildSelection, coursesGratuit, generateAnalyse, scoreCourse } from "@/lib/pronostic-gratuit";

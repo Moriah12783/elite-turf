@@ -2,7 +2,7 @@
  * lib/pronostic-gratuit.ts
  *
  * Règles PURES du pronostic gratuit : courses permises, sélection, analyse.
- * Lecture en base : lib/pronostic-gratuit-data.ts (cron et page admin).
+ * Lecture en base : lib/pronostic-gratuit-data.ts.
  */
 import { CONFIDENCE_CONFIG, type Confidence } from "@/types";
 import { limitesLonaci } from "@/lib/turf/lonaci-fermeture";

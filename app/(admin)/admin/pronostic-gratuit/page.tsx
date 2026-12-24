@@ -93,8 +93,7 @@ function Header({ score, coursesCount }: { score?: number; coursesCount?: number
       <div className="mt-3 flex items-start gap-2 p-3 bg-gold-faint border border-gold-primary/20 rounded-xl">
         <Zap className="w-4 h-4 text-gold-primary flex-shrink-0 mt-0.5" />
         <p className="text-text-secondary text-xs leading-relaxed">
-          Le cron publie automatiquement à <strong>9h45 GMT</strong> si aucun pronostic gratuit n&apos;est encore publié et si une course permise a au moins 5 cotes PMU.
-          Vous pouvez publier manuellement ici avant cette heure — le cron détectera qu&apos;il est déjà publié et passera.
+          <strong>Aucune publication automatique.</strong> Rien ne part sans votre clic. Cette page refuse un second pronostic gratuit pour la même journée ; les autres écrans de publication ne font pas ce contrôle.
         </p>
       </div>
     </div>

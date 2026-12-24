@@ -2,7 +2,7 @@
  * POST /api/admin/pronostic-gratuit
  *
  * Crée et publie le pronostic gratuit du jour (Tiercé, 5 chevaux, GRATUIT).
- * Appelé par la page admin ou par le cron.
+ * Appelé par la page admin uniquement : aucune publication automatique.
  *
  * Body : { course_id, selection: number[], analyse_courte, confiance }
  * confiance : FAIBLE, MOYEN, ELEVE ou TRES_ELEVE (MOYEN si absent).
@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Course non permise : kiosque fermé, Quinté+, hors LONACI ou annulée" }, { status: 409 });
     }
     if (!selectionValide(selection, permise.partants)) {
-      return NextResponse.json({ error: "Sélection invalide : 3 à 5 partants distincts" }, { status: 400 });
+      return NextResponse.json({ error: "Il faut 3 à 5 chevaux, tous partants. Un cheval choisi est peut-être devenu non-partant : rechargez la page" }, { status: 400 });
     }
     if (await gratuitDuJour(supabase, permise.course.date_course)) {
       return NextResponse.json({ error: "Un pronostic gratuit est déjà publié pour cette journée" }, { status: 409 });
