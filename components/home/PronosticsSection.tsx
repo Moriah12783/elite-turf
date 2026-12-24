@@ -11,6 +11,9 @@ import { niveauConfiance } from "@/lib/pronostics/confiance";
 import { canAccess, plusHautAccessible } from "@/lib/auth/access";
 import { planRadarAbonne } from "@/lib/pronostics/plan-radar";
 import PlanRadarBlock from "@/components/pronostics/PlanRadarBlock";
+import { ComplementCompact } from "@/components/pronostics/ComplementPronostic";
+import { complementAbonne } from "@/lib/pronostics/complement";
+import { idsLisibles, lireComplements, lireNonPartants } from "@/lib/pronostics/complement-data";
 import { resolveUserSubscription } from "@/lib/auth/subscription";
 import { pickQuinteDuJour } from "@/lib/turf/course-vedette";
 import { pickCoursesASuivre, type CourseASuivre } from "@/lib/turf/courses-a-suivre";
@@ -102,10 +105,10 @@ export default async function PronosticsSection({
     .from("pronostics")
     .select(`
       id, niveau_acces, type_pari, confiance, analyse_courte, selection, nb_vues, date_publication,
-      selection_detail, plan_de_jeu,
+      selection_detail, plan_de_jeu, resultat,
       course:courses(
         id, libelle, heure_depart, numero_reunion, numero_course, date_course,
-        paris_disponibles,
+        paris_disponibles, jouable_afrique, statut, arrivee_officielle, arrivee_rangs,
         hippodrome:hippodromes(nom, pays)
       )
     `)
@@ -354,6 +357,31 @@ export default async function PronosticsSection({
     });
   const planVedette = vedette ? planDe(vedette) : null;
 
+  // 9e cheval, lisibilité et heures limites LONACI. Accueil visiteur en cache :
+  // `userSubscription` vaut GRATUIT, donc aucune lecture et rien d'affiché.
+  const maintenantMs = Date.now();
+  const affiches: any[] = vedette ? displayList.concat([vedette]) : displayList;
+  const lisibles = idsLisibles(affiches, userSubscription);
+  const [colonnes, nonPartants] = await Promise.all([
+    lireComplements(supabase, lisibles),
+    lireNonPartants(supabase, affiches.filter((p: any) => lisibles.indexOf(p.id) !== -1).map(idCoursePronostic).filter(Boolean)),
+  ]);
+  const complementDe = (p: any) => {
+    const c = Array.isArray(p?.course) ? p.course[0] : p?.course;
+    return complementAbonne({
+      niveauAcces: p?.niveau_acces,
+      abonnement:  userSubscription,
+      selection:   p?.selection,
+      typePari:    p?.type_pari,
+      resultat:    p?.resultat,
+      colonnes:    colonnes[p?.id],
+      course:      c,
+      nonPartants: c ? nonPartants[c.id] : null,
+      maintenantMs,
+    });
+  };
+  const complementVedette = vedette ? complementDe(vedette) : null;
+
   // ── 3. Favori PMU : la cote directe la plus basse, seulement si le PMU parle
   // bien de NOTRE course (mêmes chevaux) — (date, R, C) ne suffit pas.
   // Jusqu'au 02/10/2026, fetchPmuPartants appelait un endpoint fermé (420)
@@ -482,6 +510,11 @@ export default async function PronosticsSection({
                     <PlanRadarBlock plan={planVedette} />
                   </div>
                 )}
+                {complementVedette && (
+                  <div className="mb-4 -mt-2 max-w-xl">
+                    <ComplementCompact complement={complementVedette} maintenantMs={maintenantMs} />
+                  </div>
+                )}
 
                 {/* Favori PMU, avec l'heure de sa cote : l'accueil visiteur est
                     régénéré toutes les ~5 min, la cote affichée peut donc dater. */}
@@ -538,6 +571,7 @@ export default async function PronosticsSection({
           {displayList.map((p: any) => {
             const isLocked = !canAccess(p.niveau_acces, userSubscription);
             const planP = planDe(p);
+            const complementP = complementDe(p);
             // Normaliser la relation course (Supabase peut retourner un tableau)
             const pCourse: any = Array.isArray(p.course) ? p.course[0] : p.course;
             const paris    = pCourse?.paris_disponibles || [];
@@ -611,6 +645,11 @@ export default async function PronosticsSection({
                       </div>
                     )}
                   </div>
+                  )}
+                  {complementP && (
+                    <div className="mb-4 -mt-2">
+                      <ComplementCompact complement={complementP} maintenantMs={maintenantMs} />
+                    </div>
                   )}
 
                   {/* Analyse */}

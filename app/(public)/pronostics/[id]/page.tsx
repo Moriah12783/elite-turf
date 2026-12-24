@@ -18,6 +18,10 @@ import { buildSportsEventJsonLd } from "@/lib/seo/sportsevent-jsonld";
 import { ElitePlanBlock } from "@/components/pronostics/ElitePlanBlock";
 import PlanRadarListe, { type ChevalAffiche } from "@/components/pronostics/PlanRadarListe";
 import { planRadarAbonne, type SelectionDetailLike } from "@/lib/pronostics/plan-radar";
+import { LimitesPari, NeuviemeCheval, ScoreReel } from "@/components/pronostics/ComplementPronostic";
+import { complementAbonne } from "@/lib/pronostics/complement";
+import { idsLisibles, lireComplements } from "@/lib/pronostics/complement-data";
+import { heureGmtDepuisParis } from "@/lib/seo/dates";
 import { estPlace } from "@/lib/courses/arrivee";
 import { couperParRang, estExAequo, libelleRang, rangsEffectifs } from "@/lib/courses/rangs";
 import { ConsensusPresseSection } from "@/components/pronostics/ConsensusPresseSection";
@@ -115,7 +119,7 @@ export default async function PronosticDetailPage({ params }: PageProps) {
       course:courses(
         id, libelle, date_course, heure_depart,
         distance_metres, categorie, terrain, nb_partants,
-        arrivee_officielle, arrivee_rangs,
+        arrivee_officielle, arrivee_rangs, jouable_afrique, statut,
         hippodrome:hippodromes(nom, pays, ville),
         partants(id, numero, nom_cheval, jockey, cote, musique, non_partant)
       )
@@ -157,6 +161,26 @@ export default async function PronosticDetailPage({ params }: PageProps) {
   for (const pt of partants) {
     chevaux[pt.numero] = { nom: pt.nom_cheval, cote: pt.cote, jockey: pt.jockey };
   }
+
+  // 9e cheval, lisibilité, heures limites LONACI et score réel : null sans accès
+  // ou sur un pronostic gratuit (lib/pronostics/complement.ts).
+  const maintenantMs = Date.now();
+  const colonnes = await lireComplements(supabase, idsLisibles([p], userSubscription));
+  const noms: Record<number, string> = {};
+  for (const pt of course?.partants ?? []) noms[pt.numero] = pt.nom_cheval;
+  const complement = complementAbonne({
+    niveauAcces: p.niveau_acces,
+    abonnement:  userSubscription,
+    selection:   p.selection,
+    typePari:    p.type_pari,
+    resultat:    p.resultat,
+    colonnes:    colonnes[p.id],
+    course,
+    nonPartants: (course?.partants ?? []).filter((pt: any) => pt.non_partant).map((pt: any) => pt.numero),
+    noms,
+    maintenantMs,
+  });
+  const departGmt = course ? heureGmtDepuisParis(course.date_course, course.heure_depart) : null;
 
   // Consensus presse lié à cette course (RLS service-role → lu côté serveur).
   // Gaté sur l'abonnement réel (isSubscriber) ET l'accès au pronostic (hasAccess) :
@@ -309,7 +333,9 @@ export default async function PronosticDetailPage({ params }: PageProps) {
                     <span className="text-gold-light text-sm font-bold">
                       {course.heure_depart?.slice(0, 5)}
                     </span>
+                    <span className="text-text-muted text-xs">Paris</span>
                   </div>
+                  {departGmt && <span className="text-text-secondary text-xs">{departGmt} GMT</span>}
                 </div>
                 <div className="flex flex-col gap-1">
                   <span className="text-text-muted text-xs uppercase tracking-wider">Distance</span>
@@ -350,12 +376,17 @@ export default async function PronosticDetailPage({ params }: PageProps) {
               </div>
               <span className={`text-sm font-semibold ${conf.color}`}>
                 Confiance {conf.label}
+                {complement?.lisibilite && (
+                  <span className="text-text-secondary font-normal"> · {complement.lisibilite}</span>
+                )}
               </span>
               <div className="ml-auto flex items-center gap-1 text-text-muted text-xs">
                 <Eye className="w-3.5 h-3.5" />
                 {(p.nb_vues || 0).toLocaleString("fr-CI")} vues
               </div>
             </div>
+
+            {complement && <LimitesPari complement={complement} maintenantMs={maintenantMs} />}
 
             {/* ── SELECTION ── */}
             <div className="mb-6">
@@ -428,6 +459,8 @@ export default async function PronosticDetailPage({ params }: PageProps) {
                   </div>
                   )}
 
+                  {complement && <NeuviemeCheval complement={complement} />}
+
                   {/* Arrivée officielle comparée */}
                   {p.resultat !== "EN_ATTENTE" && course?.arrivee_officielle?.length > 0 && (
                     <div className="mt-3 p-3 bg-bg-elevated rounded-xl border border-border/50">
@@ -460,6 +493,7 @@ export default async function PronosticDetailPage({ params }: PageProps) {
                           );
                         })}
                       </div>
+                      {complement && <ScoreReel complement={complement} />}
                     </div>
                   )}
                 </div>

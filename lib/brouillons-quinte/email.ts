@@ -65,6 +65,8 @@ export interface ResumeBrouillons {
   reunion: number;
   course: number;
   heureGmt: string;
+  /** Heures limites LONACI (GMT) ; null si la LONACI ne prend pas la course. */
+  lonaci: { kiosqueGmt: string; enLigneGmt: string } | null;
   releve: string | null;
   confiance: Confiance;
   /** Allocation de la course du jour (euros) ; null si inconnue. */
@@ -84,6 +86,10 @@ export interface ResumeBrouillons {
     decision: string | null;
     /** Chevaux d'Argon non partants selon le PMU. */
     nonPartants: ChevalResume[];
+    /** 9e cheval scellé, contrôlé au PMU ; null si Argon n'en donne pas. */
+    neuvieme: (ChevalResume & { nonPartant: boolean }) | null;
+    /** N° donné par Argon mais écarté : absent du PMU ou nom différent. */
+    neuviemeEcarte: number | null;
   };
   /** Tous les chevaux, classés par cote, non-partants à la fin. */
   partants: LigneMusique[];
@@ -121,14 +127,26 @@ function chevaux(liste: ChevalResume[], pivot: number | null): string {
   return liste.map((c) => `n°${c.numero} ${echapper(c.nom)}${c.numero === pivot ? " (pivot)" : ""}`).join(", ");
 }
 
-function blocSelection(niveau: "Pro" | "Elite", sel: { base: ChevalResume[]; values: ChevalResume[]; associes?: ChevalResume[] }): string {
+function blocSelection(
+  niveau: "Pro" | "Elite",
+  sel: { base: ChevalResume[]; values: ChevalResume[]; associes?: ChevalResume[] },
+  neuvieme: ResumeBrouillons["argon"]["neuvieme"] = null,
+): string {
   const pivot = sel.base.length > 0 ? sel.base[0].numero : null;
   const associes = sel.associes ?? [];
   const total = sel.base.length + sel.values.length + associes.length;
   return `<h3 style="margin:16px 0 4px">${niveau} (${total} chevaux)</h3>`
     + `<p style="margin:0">★ Base : ${chevaux(sel.base, pivot)}<br>◇ Values : ${chevaux(sel.values, null)}`
     + (associes.length > 0 ? `<br>🤝 Associés : ${chevaux(associes, null)}` : "")
+    + (neuvieme ? `<br>➕ 9e cheval, montré à part : ${chevaux([neuvieme], null)}${neuvieme.nonPartant ? " — non partant, pas affiché" : ""}` : "")
     + "</p>";
+}
+
+/** Jusqu'à quand publier pour que les abonnés de Côte d'Ivoire puissent encore jouer. */
+function blocLonaci(l: ResumeBrouillons["lonaci"]): string {
+  if (!l) return "";
+  return `<p>LONACI : les kiosques ferment vers ${l.kiosqueGmt} GMT, les paris en ligne à ${l.enLigneGmt} GMT.`
+    + ` Publiez avant ${l.kiosqueGmt} pour ceux qui jouent en kiosque.</p>`;
 }
 
 /** « n°6 » ; « n°6 et n°7 ». */
@@ -142,7 +160,10 @@ function alerteNonPartants(r: ResumeBrouillons): string {
   const np = r.argon.nonPartants;
   if (np.length === 0) return "";
   const total = r.elite.base.length + r.elite.values.length + r.elite.associes.length;
-  return `<p><strong>⚠️ ${numerosEt(np)} ${np.length > 1 ? "non partants" : "non partant"} : Elite à ${total} chevaux, ajoute un cheval avant de publier.</strong></p>`;
+  const neuvieme = r.argon.neuvieme && !r.argon.neuvieme.nonPartant
+    ? ` Le 9e d'Argon est le ${chevaux([r.argon.neuvieme], null)}.`
+    : "";
+  return `<p><strong>⚠️ ${numerosEt(np)} ${np.length > 1 ? "non partants" : "non partant"} : Elite à ${total} chevaux, ajoute un cheval avant de publier.${neuvieme}</strong></p>`;
 }
 
 /** Avis d'Argon, pour information : Steph choisit le couplé lui-même. */
@@ -237,8 +258,15 @@ function blocLiens(l: LiensBrouillons): string {
   return liens.length > 0 ? `<p>${liens.join(" · ")}</p>` : "";
 }
 
-/** « prêts » (avec liens) ou essai à blanc (`liens = null`). */
-export function emailBrouillons(r: ResumeBrouillons, liens: LiensBrouillons | null): { subject: string; html: string } {
+/**
+ * « prêts » (avec liens) ou essai à blanc (`liens = null`). `complementsEcrits` :
+ * false = le 9e cheval et la lisibilité n'ont pas pu être enregistrés.
+ */
+export function emailBrouillons(
+  r: ResumeBrouillons,
+  liens: LiensBrouillons | null,
+  complementsEcrits = true,
+): { subject: string; html: string } {
   const objet = liens === null
     ? `[ESSAI À BLANC] Brouillons du Quinté+ — ${r.prix}`
     : `Brouillons du Quinté+ prêts — ${r.prix} (${r.heureGmt} GMT)`;
@@ -246,9 +274,14 @@ export function emailBrouillons(r: ResumeBrouillons, liens: LiensBrouillons | nu
   const morceaux = [
     alerteNonPartants(r),
     `<p><strong>${echapper(r.prix)}</strong> — ${echapper(r.hippodrome)} (R${r.reunion}C${r.course}), départ ${r.heureGmt} GMT.</p>`,
+    blocLonaci(r.lonaci),
     `<p>${r.releve ? `Cotes PMU relevées à ${r.releve} GMT` : "Cotes PMU"} · confiance proposée : ${LIBELLES_CONFIANCE[r.confiance]}.</p>`,
     blocSelection("Pro", r.pro),
-    blocSelection("Elite", r.elite),
+    blocSelection("Elite", r.elite, r.argon.neuvieme),
+    r.argon.neuviemeEcarte !== null
+      ? `<p>⚠️ Argon donne le n°${r.argon.neuviemeEcarte} en 9e cheval, mais il ne correspond pas aux partants du PMU : il n'est pas enregistré. Vous pouvez le saisir dans l'éditeur.</p>`
+      : "",
+    complementsEcrits ? "" : "<p>⚠️ Le 9e cheval et la lisibilité n'ont pas été enregistrés : les abonnés ne les verront pas sur ce pronostic.</p>",
     blocAvisArgon(r.argon),
   ];
   if (liens === null) {
@@ -263,12 +296,17 @@ export function emailBrouillons(r: ResumeBrouillons, liens: LiensBrouillons | nu
 }
 
 /** Les brouillons existent mais l'e-mail « prêts » n'est pas parti : rappel court avec les liens. */
-export function emailRelance(e: { prix: string; heureGmt: string; liens: LiensBrouillons }): { subject: string; html: string } {
+export function emailRelance(e: {
+  prix: string; heureGmt: string; liens: LiensBrouillons;
+  /** Ni 9e cheval ni lisibilité en base : l'exécution a pu s'arrêter avant de les écrire. */
+  complementVide?: boolean;
+}): { subject: string; html: string } {
   return {
     subject: `Brouillons du Quinté+ prêts — ${e.prix} (${e.heureGmt} GMT)`,
     html: [
       `<p>Les brouillons du Quinté+ (${echapper(e.prix)}, départ ${e.heureGmt} GMT) sont prêts ; le premier envoi de cet e-mail a échoué.</p>`,
       blocLiens(e.liens),
+      e.complementVide ? "<p>⚠️ Aucun 9e cheval ni lisibilité n'est enregistré : les abonnés ne les verront pas. Le 9e peut être saisi dans l'éditeur du pronostic Elite.</p>" : "",
       "<p>Rien n'est publié : relisez, puis cliquez « Publier ».</p>",
     ].filter(Boolean).join("\n"),
   };

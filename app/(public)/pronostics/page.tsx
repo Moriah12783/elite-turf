@@ -4,6 +4,8 @@ import { Star, TrendingUp, Trophy, Flame, AlertCircle, CalendarDays, History } f
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import type { SubscriptionStatus } from "@/types";
 import PronosticCard from "@/components/pronostics/PronosticCard";
+import { complementAbonne, type ComplementPronostic } from "@/lib/pronostics/complement";
+import { idsLisibles, lireComplements, lireNonPartants } from "@/lib/pronostics/complement-data";
 import PronosticsFilters from "@/components/pronostics/PronosticsFilters";
 import PaywallBanner from "@/components/pronostics/PaywallBanner";
 import PageHero from "@/components/layout/PageHero";
@@ -133,7 +135,7 @@ export default async function PronosticsPage({ searchParams }: PageProps) {
       course:courses(
         id, libelle, date_course, heure_depart,
         distance_metres, categorie, terrain, nb_partants,
-        paris_disponibles,
+        paris_disponibles, jouable_afrique, statut, arrivee_officielle, arrivee_rangs,
         hippodrome:hippodromes(nom, pays)
       )
     `
@@ -188,6 +190,33 @@ export default async function PronosticsPage({ searchParams }: PageProps) {
 
   // Pronostics à afficher dans la liste principale (mode filtre uniquement)
   const pronostics = periodeActive ? pronosticsFiltre : [];
+
+  // 9e cheval, lisibilité, heures limites LONACI et score réel des cartes
+  // affichées ; rien n'est lu pour un pronostic que le visiteur ne peut pas voir.
+  const maintenantMs = Date.now();
+  const cartes: any[] = periodeActive ? pronostics : pronosticsAujourdhui.concat(pronosticsHistorique.slice(0, 10));
+  const lisibles = idsLisibles(cartes, userSubscription);
+  const [colonnes, nonPartants] = await Promise.all([
+    lireComplements(supabase, lisibles),
+    lireNonPartants(supabase, cartes
+      .filter((p: any) => p.course?.id && lisibles.indexOf(p.id) !== -1)
+      .map((p: any) => p.course.id)
+      .filter((id: string, i: number, t: string[]) => t.indexOf(id) === i)),
+  ]);
+  const complements: Record<string, ComplementPronostic | null> = {};
+  for (const p of cartes) {
+    complements[p.id] = complementAbonne({
+      niveauAcces: p.niveau_acces,
+      abonnement:  userSubscription,
+      selection:   p.selection,
+      typePari:    p.type_pari,
+      resultat:    p.resultat,
+      colonnes:    colonnes[p.id],
+      course:      p.course,
+      nonPartants: p.course ? nonPartants[p.course.id] : null,
+      maintenantMs,
+    });
+  }
 
   // ── 4. Stats rapides ───────────────────────────────────────────────
   const { data: statsData } = await supabase
@@ -296,7 +325,7 @@ export default async function PronosticsPage({ searchParams }: PageProps) {
           pronostics.length > 0 ? (
             <div className="space-y-4">
               {pronostics.map((p: any) => (
-                <PronosticCard key={p.id} pronostic={p} userSubscription={userSubscription} />
+                <PronosticCard key={p.id} pronostic={p} userSubscription={userSubscription} complement={complements[p.id]} maintenantMs={maintenantMs} />
               ))}
             </div>
           ) : (
@@ -319,7 +348,7 @@ export default async function PronosticsPage({ searchParams }: PageProps) {
               {pronosticsAujourdhui.length > 0 ? (
                 <div className="space-y-4">
                   {pronosticsAujourdhui.map((p: any) => (
-                    <PronosticCard key={p.id} pronostic={p} userSubscription={userSubscription} />
+                    <PronosticCard key={p.id} pronostic={p} userSubscription={userSubscription} complement={complements[p.id]} maintenantMs={maintenantMs} />
                   ))}
                 </div>
               ) : (
@@ -361,7 +390,7 @@ export default async function PronosticsPage({ searchParams }: PageProps) {
 
                 <div className="space-y-4">
                   {pronosticsHistorique.slice(0, 10).map((p: any) => (
-                    <PronosticCard key={p.id} pronostic={p} userSubscription={userSubscription} />
+                    <PronosticCard key={p.id} pronostic={p} userSubscription={userSubscription} complement={complements[p.id]} maintenantMs={maintenantMs} />
                   ))}
                 </div>
 

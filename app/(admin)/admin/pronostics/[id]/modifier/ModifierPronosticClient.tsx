@@ -8,6 +8,7 @@ import toast from "react-hot-toast";
 import SelectionRolesEditor, { type SelectionRolesValue } from "@/components/admin/SelectionRolesEditor";
 import { buildSelectionDetail, parseSelectionRoles } from "@/lib/pronostics/selection-detail";
 import { ANALYSE_COURTE_MAX } from "@/lib/pronostics/analyse-courte";
+import { libelleLisibilite, neuviemeValide, rangEnPlus } from "@/lib/pronostics/complement";
 
 type CourseOption = {
   id: string;
@@ -31,6 +32,11 @@ export default function ModifierPronosticClient({ pronostic, courses }: Props) {
   const dejaStocke = parseSelectionRoles(pronostic.selection_detail);
   const [roles, setRoles] = useState<SelectionRolesValue>(() => dejaStocke);
 
+  // 9e cheval montré à part (Elite). `undefined` = colonne absente de la base
+  // (migration du 24/12/2026) : le champ est masqué et n'est pas envoyé.
+  const colonneNeuvieme = pronostic.neuvieme_cheval !== undefined;
+  const [neuvieme, setNeuvieme] = useState<string>(pronostic.neuvieme_cheval ? String(pronostic.neuvieme_cheval) : "");
+
   const [form, setForm] = useState({
     course_id: pronostic.course_id || "",
     niveau_acces: pronostic.niveau_acces || "GRATUIT",
@@ -42,9 +48,22 @@ export default function ModifierPronosticClient({ pronostic, courses }: Props) {
     resultat: pronostic.resultat || "EN_ATTENTE",
   });
 
+  // La lisibilité décrit la course d'origine et ne va pas sur un pronostic gratuit.
+  const garderLisibilite = form.course_id === (pronostic.course_id || "") && form.niveau_acces !== "GRATUIT";
+  const lisibilite = garderLisibilite ? libelleLisibilite(pronostic.lisibilite) : null;
+
+  const numeroNeuvieme = neuvieme.trim() === "" ? null : Number(neuvieme);
+  const neuviemeDejaJoue = numeroNeuvieme !== null && selection.indexOf(numeroNeuvieme) !== -1;
+  const neuviemeRefuse = form.niveau_acces === "ELITE" && numeroNeuvieme !== null && !neuviemeDejaJoue
+    && neuviemeValide(numeroNeuvieme, selection, "ELITE") === null;
+
   const handleSave = async (publie: boolean) => {
     if (!form.course_id || selection.length === 0 || !form.analyse_courte) {
       toast.error("Remplissez tous les champs obligatoires");
+      return;
+    }
+    if (colonneNeuvieme && neuviemeRefuse) {
+      toast.error("Le cheval montré à part doit être un numéro de 1 à 30");
       return;
     }
     setLoading(true);
@@ -70,6 +89,8 @@ export default function ModifierPronosticClient({ pronostic, courses }: Props) {
             // réenregistrement les effacerait de la colonne.
             noms: dejaStocke.noms,
           }),
+          ...(colonneNeuvieme ? { neuvieme_cheval: numeroNeuvieme } : {}),
+          ...(pronostic.lisibilite && !garderLisibilite ? { lisibilite: null } : {}),
           publie,
           resultat: form.resultat,
           date_publication: publie ? new Date().toISOString() : null,
@@ -158,7 +179,12 @@ export default function ModifierPronosticClient({ pronostic, courses }: Props) {
           </label>
           <select
             value={form.course_id}
-            onChange={(e) => setForm({ ...form, course_id: e.target.value })}
+            onChange={(e) => {
+              const course_id = e.target.value;
+              setForm({ ...form, course_id });
+              // Le 9e cheval appartient à sa course : vidé sur une autre, repris si on revient.
+              setNeuvieme(course_id === (pronostic.course_id || "") && pronostic.neuvieme_cheval ? String(pronostic.neuvieme_cheval) : "");
+            }}
             className="w-full px-4 py-3 bg-bg-elevated border border-border rounded-xl text-text-primary text-sm focus:outline-none focus:border-gold-primary transition-colors"
           >
             <option value="">Sélectionner une course…</option>
@@ -261,6 +287,38 @@ export default function ModifierPronosticClient({ pronostic, courses }: Props) {
           value={roles}
           onChange={setRoles}
         />
+
+        {/* 9e cheval (Elite) : à part, jamais dans la sélection ni dans le résultat */}
+        {colonneNeuvieme && form.niveau_acces === "ELITE" && (
+          <div>
+            <label htmlFor="neuvieme" className="block text-text-secondary text-sm font-medium mb-2">
+              {rangEnPlus(selection.length)} cheval, montré à part aux abonnés Elite
+            </label>
+            <input
+              id="neuvieme"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={30}
+              value={neuvieme}
+              onChange={(e) => setNeuvieme(e.target.value)}
+              placeholder="N°"
+              className="w-28 px-4 py-3 bg-bg-elevated border border-border rounded-xl text-text-primary placeholder-text-muted text-sm"
+            />
+            <p className={`mt-1 text-xs ${neuviemeDejaJoue || neuviemeRefuse ? "text-status-partial" : "text-text-muted"}`}>
+              {neuviemeDejaJoue
+                ? `Le n°${numeroNeuvieme} est déjà dans la sélection : aucun cheval ne sera montré à part.`
+                : neuviemeRefuse
+                  ? "Numéro de 1 à 30 attendu."
+                  : "Proposé par Argon. Videz le champ pour ne rien montrer. Il ne compte pas dans le résultat."}
+            </p>
+          </div>
+        )}
+        {lisibilite && (
+          <p className="text-text-muted text-xs">
+            Lisibilité montrée aux abonnés : <span className="text-text-secondary font-medium">{lisibilite}</span>
+          </p>
+        )}
 
         {/* Analyse courte */}
         <div>

@@ -26,7 +26,7 @@ function courseLue(j: unknown = ARGON_JSON): CourseArgon {
 describe("trouverCourseArgon — vraie réponse d'Argon du 16/10/2026", () => {
   it("trouve le Prix Thémis : T-90 scellée à 16:45, 8 chevaux, 5 étoiles, course jouable", () => {
     const c = courseLue();
-    expect(c.t90).toEqual({ argon8: [3, 6, 12, 13, 7, 4, 11, 14], sealed: true, lockGmt: "16:45", statut: null, prono: null, indice: null });
+    expect(c.t90).toEqual({ argon8: [3, 6, 12, 13, 7, 4, 11, 14], sealed: true, lockGmt: "16:45", statut: null, prono: null, indice: null, neuvieme: null });
     expect(c.etoiles).toBe(5);
     expect(c.deconseillee).toBe(false);
     expect(c.sniper).toEqual({ numero: 12, cote: 11 });
@@ -131,7 +131,7 @@ describe("nouveau format d'Argon : statut des éditions (vraie réponse du 20/10
 
   it("T-90 SCELLEE : lue, rien à attendre", () => {
     const c = lue(SABLES);
-    expect(c.t90).toEqual({ argon8: [9, 10, 13, 11, 2, 12, 7, 15], sealed: true, lockGmt: "17:00", statut: "SCELLEE", prono: null, indice: null });
+    expect(c.t90).toEqual({ argon8: [9, 10, 13, 11, 2, 12, 7, 15], sealed: true, lockGmt: "17:00", statut: "SCELLEE", prono: null, indice: null, neuvieme: null });
     expect(raisonT90(c)).toBeNull();
   });
 
@@ -150,6 +150,14 @@ describe("nouveau format d'Argon : statut des éditions (vraie réponse du 20/10
     expect(lue(SABLES, (t) => { t.indice = "3"; }).t90.indice).toBeNull();
     expect(lue(SABLES, (t) => { t.indice = null; }).t90.indice).toBeNull();
     expect(lue(SABLES, (t) => { t.indice = { niveau: 2, masse8_pct: "x" }; }).t90.indice).toEqual({ niveau: 2, masse8Pct: null });
+  });
+
+  it("9e cheval scellé (regret_quinte) : lu ; absent, déjà dans les 8, inconnu ou mal typé = null, jamais bloquant", () => {
+    const neuvieme = (v: unknown) => lue(SABLES, (t) => { t.regret_quinte = v; }).t90.neuvieme;
+    expect(neuvieme(3)).toBe(3);
+    for (const v of [null, undefined, 9, 99, 0, "3", 3.5, {}]) expect(neuvieme(v)).toBeNull();
+    // Édition pas encore scellée : le 9e provisoire n'est jamais lu.
+    expect(lue(EQUIDAYS, (t) => { t.regret_quinte = 10; }).t90.neuvieme).toBeNull();
   });
 
   it("pronostic sans couplé maître, sniper sans cote, champs mal typés ignorés", () => {

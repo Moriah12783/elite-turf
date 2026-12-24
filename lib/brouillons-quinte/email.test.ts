@@ -9,6 +9,7 @@ const R: ResumeBrouillons = {
   reunion: 1,
   course: 1,
   heureGmt: "11h55",
+  lonaci: null,
   releve: "11h55",
   confiance: "MOYEN",
   allocationJour: 59000,
@@ -29,6 +30,8 @@ const R: ResumeBrouillons = {
     deconseillee: false,
     decision: "⭐ COUPLE MAITRE: 3 - 6 · 🎯 SNIPER: N°12 (9.3/1)",
     nonPartants: [],
+    neuvieme: null,
+    neuviemeEcarte: null,
   },
   partants: [
     { numero: 17, nom: "IMAGE D'ATALANTE", nonPartant: false, cote: 3.8, rang: 1, exAequo: false, places: ["2", "3", "2", "2", "8", "4", "0"], fautes: 0, retenu: "Base ⭐", allocations: [59000, 96000, 44000, 59500, 21000] },
@@ -266,6 +269,52 @@ describe("brouillons Argon (spec du 16/10/2026, §11)", () => {
     const html = emailBrouillons(sept, LIENS).html;
     expect(html).toContain("⚠️ n°6 non partant : Elite à 7 chevaux, ajoute un cheval avant de publier.");
     expect(html.indexOf("non partant")).toBeLessThan(html.indexOf("Pro (6 chevaux)"));
+  });
+
+  it("9e cheval : ligne à part sous l'Elite, jamais sous le Pro, jamais compté dans les 8", () => {
+    const { html } = emailBrouillons({ ...R, argon: { ...R.argon, neuvieme: { numero: 9, nom: "L'AS <B>", nonPartant: false } } }, LIENS);
+    expect(html).toContain("➕ 9e cheval, montré à part : n°9 L&#39;AS &lt;B&gt;</p>");
+    expect(html.split("➕").length).toBe(2);
+    expect(html.indexOf("➕")).toBeGreaterThan(html.indexOf("Elite ("));
+    expect(html).toContain("Elite (6 chevaux)");
+    expect(emailBrouillons(R, LIENS).html).not.toContain("➕");
+  });
+
+  it("9e cheval non partant : dit, et pas proposé en remplacement", () => {
+    const { html } = emailBrouillons({ ...R, argon: { ...R.argon, nonPartants: [{ numero: 6, nom: "SIX" }], neuvieme: { numero: 9, nom: "NEUF", nonPartant: true } } }, LIENS);
+    expect(html).toContain("n°9 NEUF — non partant, pas affiché");
+    expect(html).not.toContain("Le 9e d'Argon est");
+  });
+
+  it("un des 8 non partant : le 9e d'Argon est rappelé dans l'alerte", () => {
+    const { html } = emailBrouillons({ ...R, argon: { ...R.argon, nonPartants: [{ numero: 6, nom: "SIX" }], neuvieme: { numero: 9, nom: "NEUF", nonPartant: false } } }, LIENS);
+    expect(html).toContain("ajoute un cheval avant de publier. Le 9e d'Argon est le n°9 NEUF.</strong>");
+  });
+
+  it("heures limites LONACI : dans l'e-mail si la LONACI prend la course, sinon rien", () => {
+    const { html } = emailBrouillons({ ...R, lonaci: { kiosqueGmt: "11h25", enLigneGmt: "11h52" } }, LIENS);
+    expect(html).toContain("les kiosques ferment vers 11h25 GMT, les paris en ligne à 11h52 GMT. Publiez avant 11h25");
+    expect(emailBrouillons(R, LIENS).html).not.toContain("LONACI");
+  });
+
+  it("9e donné par Argon mais écarté au contrôle PMU : l'e-mail le dit", () => {
+    const { html } = emailBrouillons({ ...R, argon: { ...R.argon, neuviemeEcarte: 9 } }, LIENS);
+    expect(html).toContain("Argon donne le n°9 en 9e cheval, mais il ne correspond pas aux partants du PMU");
+    expect(html).not.toContain("➕");
+    expect(emailBrouillons(R, LIENS).html).not.toContain("Argon donne");
+  });
+
+  it("relance : signale un complément vide, et seulement dans ce cas", () => {
+    const e = { prix: "Prix X", heureGmt: "12h55", liens: LIENS };
+    expect(emailRelance({ ...e, complementVide: true }).html).toContain("Aucun 9e cheval ni lisibilité n'est enregistré");
+    expect(emailRelance({ ...e, complementVide: false }).html).not.toContain("9e cheval");
+    expect(emailRelance(e).html).not.toContain("9e cheval");
+  });
+
+  it("complément non enregistré : Steph est prévenu", () => {
+    expect(emailBrouillons(R, LIENS, false).html).toContain("n'ont pas été enregistrés");
+    expect(emailBrouillons(R, LIENS, true).html).not.toContain("n'ont pas été enregistrés");
+    expect(emailBrouillons(R, null).html).not.toContain("n'ont pas été enregistrés");
   });
 
   it("deux non-partants : « n°6 et n°7 non partants »", () => {

@@ -29,12 +29,13 @@ import {
   situer, dansFenetre, dernierPassage, gardeFous, type PronosticExistant,
 } from "@/lib/brouillons-quinte/fenetre";
 import { chargerArgon, trouverCourseArgon, controlerChevauxArgon, raisonT90, t90Definitive } from "@/lib/brouillons-quinte/argon";
-import { controlerDonneesPmu, assemblerBrouillons } from "@/lib/brouillons-quinte/assembler";
+import { controlerDonneesPmu, assemblerBrouillons, type ComplementBrouillon } from "@/lib/brouillons-quinte/assembler";
 import {
   emailBrouillons, emailEchec, emailRelance, typeJournal,
   type GenreEmail, type LiensBrouillons, type RaisonEchec,
 } from "@/lib/brouillons-quinte/email";
 import { heureGmt } from "@/lib/brouillons-quinte/commentaires";
+import { lireComplements } from "@/lib/pronostics/complement-data";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -72,6 +73,30 @@ async function envoyerUneFois(
     { onConflict: "email,type" },
   );
   return ok ? "envoye" : "echec_envoi";
+}
+
+/**
+ * Écrit le 9e cheval et la lisibilité sur les brouillons déjà créés. À part de
+ * l'insertion : si les colonnes manquent (migration du 24/12/2026 pas encore
+ * appliquée) ou si l'écriture échoue, les brouillons existent quand même et
+ * l'e-mail le signale. Rend false si une écriture utile a échoué.
+ */
+async function ecrireComplements(
+  supabase: SupabaseClient,
+  lignes: Array<{ id: string | null; complement: ComplementBrouillon }>,
+): Promise<boolean> {
+  let ok = true;
+  for (const { id, complement } of lignes) {
+    if (!id || (complement.neuvieme_cheval === null && complement.lisibilite === null)) continue;
+    try {
+      const { error } = await supabase.from("pronostics").update(complement).eq("id", id);
+      if (error) throw new Error(error.message);
+    } catch (e) {
+      ok = false;
+      console.error("[brouillons-quinte] complément non enregistré :", e instanceof Error ? e.message : e);
+    }
+  }
+  return ok;
 }
 
 export async function GET(req: NextRequest) {
@@ -155,7 +180,10 @@ export async function GET(req: NextRequest) {
       }
       if (garde.action === "deja_prepare") {
         // L'e-mail « prêts » a pu échouer au passage précédent : relance (sans effet s'il est parti).
-        const email = await envoyerUneFois(supabase, jour, "prets", emailRelance({ prix, heureGmt: heure, liens: liensVers(garde.idPro, garde.idElite) }));
+        // Le premier passage a pu s'arrêter avant d'écrire le 9e cheval et la lisibilité : le dire.
+        const ecrit = garde.idElite ? (await lireComplements(supabase, [garde.idElite]))[garde.idElite] : undefined;
+        const complementVide = !ecrit || (!ecrit.neuvieme_cheval && !ecrit.lisibilite);
+        const email = await envoyerUneFois(supabase, jour, "prets", emailRelance({ prix, heureGmt: heure, liens: liensVers(garde.idPro, garde.idElite), complementVide }));
         await cronLog.finish("skip", { reason: "deja_prepare", email, minutes, jour });
         return NextResponse.json({ ok: true, skipped: "deja_prepare", email });
       }
@@ -195,6 +223,7 @@ export async function GET(req: NextRequest) {
       courseId: quinte.id,
       argon,
       allocations: pmu.allocations,
+      jouableLonaci: quinte.jouable_afrique === true,
       ctx: {
         dateISO: quinte.date_course,
         prix,
@@ -212,7 +241,7 @@ export async function GET(req: NextRequest) {
 
     if (apercu) {
       await cronLog.finish("skip", { reason: "apercu", minutes, jour });
-      return NextResponse.json({ ok: true, apercu: true, minutes, pro: resultat.pro, elite: resultat.elite, resume: resultat.resume });
+      return NextResponse.json({ ok: true, apercu: true, minutes, pro: resultat.pro, elite: resultat.elite, complements: resultat.complements, resume: resultat.resume });
     }
 
     // 6. Interrupteur : fermé = essai à blanc, rien n'est écrit
@@ -234,8 +263,12 @@ export async function GET(req: NextRequest) {
     const lignes = (inseres ?? []) as Array<{ id: string; niveau_acces: string }>;
     const idPro = lignes.find((l) => l.niveau_acces === "PRO")?.id ?? null;
     const idElite = lignes.find((l) => l.niveau_acces === "ELITE")?.id ?? null;
-    const email = await envoyerUneFois(supabase, jour, "prets", emailBrouillons(resultat.resume, liensVers(idPro, idElite)));
-    await cronLog.finish("success", { drafts_created: [idPro, idElite], email, argon8: argon.t90.argon8, etoiles: argon.etoiles, indice: argon.t90.indice ? argon.t90.indice.niveau : null, minutes, jour });
+    const complementsEcrits = await ecrireComplements(supabase, [
+      { id: idPro, complement: resultat.complements.pro },
+      { id: idElite, complement: resultat.complements.elite },
+    ]);
+    const email = await envoyerUneFois(supabase, jour, "prets", emailBrouillons(resultat.resume, liensVers(idPro, idElite), complementsEcrits));
+    await cronLog.finish("success", { drafts_created: [idPro, idElite], email, neuvieme: resultat.complements.elite.neuvieme_cheval, complements_ecrits: complementsEcrits, argon8: argon.t90.argon8, etoiles: argon.etoiles, indice: argon.t90.indice ? argon.t90.indice.niveau : null, minutes, jour });
     return NextResponse.json({ ok: true, brouillons: [idPro, idElite], email });
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);

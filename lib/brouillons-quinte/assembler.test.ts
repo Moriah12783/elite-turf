@@ -110,6 +110,8 @@ describe("assemblerBrouillons — Prix Thémis du 16/10/2026 (édition T-90 d'Ar
       deconseillee: false,
       decision: "⭐ COUPLE MAITRE: 3 (NC) - 6 (4e 🔵) · 🎯 SNIPER: N°12 (NC)",
       nonPartants: [],
+      neuvieme: null,
+      neuviemeEcarte: null,
     });
     expect(r.resume.allocationJour).toBe(68000);
     expect(r.resume.confiance).toBe("ELEVE");
@@ -169,5 +171,57 @@ describe("assemblerBrouillons — Prix Thémis du 16/10/2026 (édition T-90 d'Ar
     expect(d.elite.confiance).toBe("FAIBLE");
     expect(d.resume.confiance).toBe("FAIBLE");
     expect(d.resume.argon.indice).toEqual({ niveau: 2, masse8Pct: 86 });
+  });
+
+  describe("9e cheval, lisibilité et heures limites LONACI (24/12/2026)", () => {
+    const avecT90 = (t90: Partial<CourseArgon["t90"]>): CourseArgon => {
+      const a = argonThemis();
+      return { ...a, t90: { ...a.t90, ...t90 } };
+    };
+    const ok = (entree: Partial<EntreeAssemblage>) => {
+      const x = assembler(entree);
+      if (!x.ok) throw new Error(x.raison);
+      return x;
+    };
+    const hors8 = CTX_THEMIS.participants.find((p) => !p.nonPartant && [3, 6, 12, 13, 7, 4, 11, 14].indexOf(p.numero) === -1)!;
+
+    it("9e écrit sur l'Elite seulement, jamais dans la sélection ni sur le Pro ; lisibilité sur les deux", () => {
+      const x = ok({ argon: avecT90({ neuvieme: hors8.numero, indice: { niveau: 3, masse8Pct: 88 } }) });
+      expect(x.complements).toEqual({
+        pro: { neuvieme_cheval: null, lisibilite: 3 },
+        elite: { neuvieme_cheval: hors8.numero, lisibilite: 3 },
+      });
+      expect(x.elite.selection).toEqual(r.elite.selection);
+      expect(x.resume.argon.neuvieme).toEqual({ numero: hors8.numero, nom: hors8.nom, nonPartant: false });
+      expect(JSON.stringify([x.pro, x.elite])).not.toContain("neuvieme");
+    });
+
+    it("Argon ne donne ni 9e ni indice : null partout, brouillons inchangés", () => {
+      expect(r.complements).toEqual({ pro: { neuvieme_cheval: null, lisibilite: null }, elite: { neuvieme_cheval: null, lisibilite: null } });
+      expect(r.resume.argon.neuvieme).toBeNull();
+    });
+
+    it("9e non partant au PMU : pas enregistré, mais dit dans le résumé", () => {
+      const participants = CTX_THEMIS.participants.map((p) => (p.numero === hors8.numero ? { ...p, nonPartant: true } : p));
+      const x = ok({ ctx: { ...CTX_THEMIS, participants }, argon: avecT90({ neuvieme: hors8.numero }) });
+      expect(x.complements.elite.neuvieme_cheval).toBeNull();
+      expect(x.resume.argon.neuvieme).toMatchObject({ numero: hors8.numero, nonPartant: true });
+    });
+
+    it("9e dont le nom diffère entre Argon et le PMU : ignoré, sans bloquer les brouillons", () => {
+      const a = avecT90({ neuvieme: hors8.numero });
+      const x = ok({ argon: { ...a, coureurs: a.coureurs.map((c) => (c.numero === hors8.numero ? { ...c, nom: "AUTRE CHEVAL" } : c)) } });
+      expect(x.complements.elite.neuvieme_cheval).toBeNull();
+      expect(x.resume.argon.neuvieme).toBeNull();
+      expect(x.resume.argon.neuviemeEcarte).toBe(hors8.numero);
+    });
+
+    it("heures limites LONACI seulement si la LONACI prend la course", () => {
+      expect(r.resume.lonaci).toBeNull();
+      const [h, m] = r.resume.heureGmt.split("h").map(Number);
+      const moins = (min: number) => { const t = h * 60 + m - min; return `${Math.floor(t / 60)}h${String(t % 60).padStart(2, "0")}`; };
+      expect(ok({ jouableLonaci: true }).resume.lonaci).toEqual({ kiosqueGmt: moins(30), enLigneGmt: moins(3) });
+      expect(ok({ jouableLonaci: false }).resume.lonaci).toBeNull();
+    });
   });
 });

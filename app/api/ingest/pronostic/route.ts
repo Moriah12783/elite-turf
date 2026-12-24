@@ -23,6 +23,7 @@ import {
 } from "@/lib/ingest/validator";
 import { logIngestEvent } from "@/lib/ingest/logger";
 import { revalidatePronosticIngestion } from "@/lib/ingest/revalidate";
+import { complementPerime, effacerComplement } from "@/lib/pronostics/complement-data";
 
 export const dynamic = "force-dynamic";
 
@@ -139,6 +140,8 @@ export async function POST(req: NextRequest) {
       // Idempotence : mise à jour de l'existant, pas de doublon
       const { error } = await supabase.from("pronostics").update(upsertData).eq("id", existing.id);
       if (error) throw new Error(`Supabase update: ${error.message}`);
+      // La sélection vient d'être remplacée : le 9e cheval de l'ancienne ne vaut plus.
+      await effacerComplement(supabase, existing.id, complementPerime(payload.niveauAcces, true));
       action      = "updated";
       pronosticId = existing.id;
     } else {
