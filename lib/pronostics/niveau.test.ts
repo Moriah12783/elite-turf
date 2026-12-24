@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { aPronosticGratuit, aPronosticReserve, estReserve, libelleNbPronostics } from "./niveau";
+import { aPronosticGratuit, aPronosticReserve, estReserve, libelleNbPronostics, quinteOuvertATous } from "./niveau";
 
 const gratuit = { niveau_acces: "GRATUIT", publie: true };
 const pro = { niveau_acces: "PRO", publie: true };
@@ -44,5 +44,21 @@ describe("libelleNbPronostics", () => {
     expect(libelleNbPronostics(0, 2)).toBe("2 pronostics gratuits");
     expect(libelleNbPronostics(1, 1)).toBe("1 pronostic Elite · 1 gratuit");
     expect(libelleNbPronostics(2, 2)).toBe("2 pronostics Elite · 2 gratuits");
+  });
+});
+
+describe("quinteOuvertATous", () => {
+  const avant = { courue: false, datePassee: false };
+  it("pronostic payant : fermé avant la course, ouvert une fois courue ou la date passée", () => {
+    expect(quinteOuvertATous(elite, avant)).toBe(false);
+    expect(quinteOuvertATous(pro, avant)).toBe(false);
+    expect(quinteOuvertATous(elite, { courue: true, datePassee: false })).toBe(true);
+    expect(quinteOuvertATous(elite, { courue: false, datePassee: true })).toBe(true);
+  });
+  it("pronostic gratuit : ouvert avant la course", () => {
+    expect(quinteOuvertATous(gratuit, avant)).toBe(true);
+  });
+  it("rien de publié : rien à ouvrir, même une date passée", () => {
+    expect(quinteOuvertATous(undefined, { courue: true, datePassee: true })).toBe(false);
   });
 });

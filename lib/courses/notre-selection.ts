@@ -47,8 +47,18 @@ const FORME_MIN_COURSES = 3;
 const FORME_MIN_RATIO = 0.5;
 const COTE_OUTSIDER = 10;
 
-function aUneCote(p: PartantEnrichi): p is PartantEnrichi & { cote: number } {
+function aUneCote<T extends { cote?: number | null }>(p: T): p is T & { cote: number } {
   return typeof p.cote === "number" && p.cote > 0;
+}
+
+/**
+ * Au moins la moitié du champ a une cote : en dessous, pas de sélection.
+ * Règle partagée avec la description Google de la fiche course, qui n'annonce
+ * la Sélection stats que si elle existe.
+ */
+export function assezDeCotes(partants: Array<{ cote?: number | null }>): boolean {
+  const n = partants.filter(aUneCote).length;
+  return n > 0 && n * 2 >= partants.length;
 }
 
 /**
@@ -58,11 +68,10 @@ function aUneCote(p: PartantEnrichi): p is PartantEnrichi & { cote: number } {
  * moitié du champ a une cote.
  */
 export function buildNotreSelection(partants: PartantEnrichi[]): NotreSelectionItem[] {
-  if (!partants || partants.length === 0) return [];
-  const cotes = partants.filter(aUneCote);
-  if (cotes.length === 0 || cotes.length * 2 < partants.length) return [];
+  if (!partants || !assezDeCotes(partants)) return [];
 
-  return cotes
+  return partants
+    .filter(aUneCote)
     .sort((a, b) =>
       a.cote - b.cote ||
       (b.score_composite ?? 0) - (a.score_composite ?? 0) ||

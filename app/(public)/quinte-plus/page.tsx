@@ -38,18 +38,19 @@ export async function generateMetadata(): Promise<Metadata> {
   noStore();
   const date = todayParis();
   // Sans marque : le gabarit du root layout ajoute « | Elite Turf ».
-  let titre = "Pronostic Quinté+ du jour gratuit";
+  // Sans « gratuit » : le pronostic du Quinté+ est réservé aux abonnés avant la course.
+  let titre = "Pronostic Quinté+ du jour";
   let description =
-    "Pronostic Quinté+ du jour gratuit : partants, cotes, sélection Elite Turf, arrivée de la veille et historique des 30 derniers Quinté+.";
+    "Pronostic Quinté+ du jour : partants, cotes, sélection Elite Turf, arrivée de la veille et historique des 30 derniers Quinté+.";
   try {
     const jour = await chargerJourQuinte(date);
     if (jour.quinte) {
       const hippo = nomHippodrome(jour.quinte);
-      titre = `Pronostic Quinté+ du jour gratuit — ${jour.quinte.libelle}, ${hippo}`;
+      titre = `Pronostic Quinté+ du jour — ${jour.quinte.libelle}, ${hippo}`;
       const heure = (jour.quinte.heure_depart ?? "").slice(0, 5);
       const gmt = heureGmtDepuisParis(date, jour.quinte.heure_depart);
       description =
-        `Pronostic Quinté+ du jour gratuit : ${jour.quinte.libelle} à ${hippo}` +
+        `Pronostic Quinté+ du jour : ${jour.quinte.libelle} à ${hippo}` +
         (heure ? ` (${heure} Paris${gmt ? ` · ${gmt} GMT` : ""})` : "") +
         ". Partants, cotes, sélection Elite Turf, arrivée de la veille et les 30 derniers Quinté+.";
     }

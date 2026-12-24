@@ -20,10 +20,12 @@ import { Metadata } from "next";
 import { unstable_noStore as noStore } from "next/cache";
 import {
   isValidDateParam, formatDateLong, formatDateCompact,
-  isToday, todayParis, generateDateRangeParams,
+  isPast, isToday, todayParis, generateDateRangeParams,
 } from "@/lib/seo/dates";
+import { finTitreQuinte } from "@/lib/seo/textes-pronostic";
+import { quinteOuvertATous } from "@/lib/pronostics/niveau";
 import { sortPageQuinte, type SortPageProgramme } from "@/lib/seo/programme-fenetre";
-import { chargerJourQuinte } from "../donnees";
+import { chargerJourQuinte, pronosticQuintePublie, quinteCouru } from "../donnees";
 import VueQuintePlus from "../VueQuintePlus";
 
 const APP_URL = (process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://www.elite-turf.fr");
@@ -48,6 +50,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   // Le Quinté+ du jour → titre précis (« — Prix X, Hippodrome »).
   let quinteTitle = "";
   let hippoName   = "";
+  let ouvert      = false;
+  const datePassee = isPast(params.date);
   // Requête en échec → aucun noindex, par prudence.
   let sort: SortPageProgramme = "indexable";
   try {
@@ -58,6 +62,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
         const h = Array.isArray(jour.quinte.hippodrome) ? jour.quinte.hippodrome[0] : jour.quinte.hippodrome;
         quinteTitle = jour.quinte.libelle || "";
         hippoName   = h?.nom || "";
+        ouvert      = quinteOuvertATous(pronosticQuintePublie(jour.quinte.pronostics), { courue: quinteCouru(jour.quinte), datePassee });
       }
     }
   } catch {}
@@ -66,15 +71,17 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     ? ` — ${quinteTitle}, ${hippoName}`
     : "";
 
-  // ── Boost CTR : trophée + "gratuit" + appel à action ──
+  // ── Boost CTR : trophée + course + "gratuit" quand c'est vrai ──
   // Le mot "Quinté+" est très concurrentiel → on doit se démarquer en SERP.
   // Emoji 🏆 = signal "championnat" → ⭐ pour le pronostic Elite Turf.
-  // Mention explicite "gratuit" = lève la friction d'achat.
+  // "gratuit" = lève la friction, mais seulement si la sélection se lit sans
+  // abonnement (course courue, date passée). Avant le 24/12/2026 : toujours écrit,
+  // même quand la page affichait « Sélection réservée aux abonnés ».
   return {
-    title: `🏆 Quinté+ ${today ? "du jour" : `du ${dateCompact}`}${titleSuffix} : pronostic gratuit`,
+    title: `🏆 Quinté+ ${today ? "du jour" : `du ${dateCompact}`}${titleSuffix}${quinteTitle ? ` : ${finTitreQuinte(ouvert, datePassee)}` : ""}`,
     description: quinteTitle
       ? `🏆 Pronostic Quinté+ du ${dateLong} : ${quinteTitle} à ${hippoName}. Sélection Elite Turf, partants, cotes en direct, arrivée officielle et rapports PMU.`
-      : `🏆 Pronostic Quinté+ gratuit du ${dateLong} : partants, cotes probables, arrivée officielle et rapports. Sélection experte Elite Turf publiée avant le départ.`,
+      : `🏆 Pronostic Quinté+ du ${dateLong} : partants, cotes probables, arrivée officielle et rapports. Sélection experte Elite Turf publiée avant le départ.`,
     alternates: { canonical: `${APP_URL}/quinte-plus/${params.date}` },
     ...(sort === "noindex" ? { robots: { index: false, follow: true } } : {}),
     openGraph: {

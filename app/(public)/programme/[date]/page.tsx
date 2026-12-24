@@ -71,7 +71,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     // date fonctionne) mais Google ne l'indexe pas — ces pages vides, quasi
     // identiques d'un jour à l'autre, étaient classées « page en double ».
     ...(sort === "noindex" ? { robots: { index: false, follow: true } } : {}),
-    description: `${emoji} Toutes les courses PMU ${verb} (${dateLong}) : Vincennes, Longchamp, Cagnes-sur-Mer, Casablanca, Abidjan. Horaires, partants, cotes et pronostics gratuits Elite Turf.`,
+    description: `${emoji} Toutes les courses PMU ${verb} (${dateLong}) : Vincennes, Longchamp, Cagnes-sur-Mer, Casablanca, Abidjan. Horaires, partants, cotes et Sélection stats gratuite des courses françaises.`,
     alternates: { canonical: `${APP_URL}/programme/${params.date}` },
     openGraph: {
       title: `${emoji} Programme PMU ${dateCompact} — Elite Turf`,

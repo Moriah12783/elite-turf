@@ -37,6 +37,12 @@ interface NewsArticleArgs {
   keywords?:     string[];
   /** Section éditoriale. */
   articleSection?: string;
+  /**
+   * Une partie de la page est réservée aux abonnés (sélection du Quinté+ avant
+   * la course). La page n'est alors plus déclarée en accès libre ; elle n'est
+   * pas déclarée payante non plus, le reste se lit sans abonnement.
+   */
+  partieReservee?: boolean;
 }
 
 /**
@@ -87,6 +93,6 @@ export function buildNewsArticleJsonLd(args: NewsArticleArgs): Record<string, un
     keywords:       args.keywords?.join(", "),
     articleSection: args.articleSection ?? "Sports — Hippisme",
     inLanguage:     "fr-FR",
-    isAccessibleForFree: true,
+    ...(args.partieReservee ? {} : { isAccessibleForFree: true }),
   };
 }
