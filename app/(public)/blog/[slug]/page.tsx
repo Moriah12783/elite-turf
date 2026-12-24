@@ -4,7 +4,8 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import { Clock, ArrowLeft, Star, ArrowRight, Tag, Zap } from "lucide-react";
 import { BLOG_ARTICLES, getArticle } from "@/lib/blog-data";
-import NewsletterSignup from "@/components/blog/NewsletterSignup";
+import LeadCaptureCompact from "@/components/leads/LeadCaptureCompact";
+import { sourceArticle } from "@/lib/leads/capture";
 import StickyBanner from "@/components/blog/StickyBanner";
 
 const APP_URL = (process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://www.elite-turf.fr");
@@ -193,10 +194,8 @@ export default async function BlogArticlePage({
               </div>
             </div>
 
-            {/* ── NEWSLETTER SIGNUP ─────────────────────────────── */}
-            <div className="mt-6">
-              <NewsletterSignup context={article.slug} />
-            </div>
+            {/* ── GUIDE GRATUIT ─────────────────────────────────── */}
+            <LeadCaptureCompact source={sourceArticle(article.slug)} />
 
             {/* Articles liés (intermaillage interne) */}
             {autresArticles.length > 0 && (

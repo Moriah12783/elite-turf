@@ -120,11 +120,19 @@ export async function POST(req: NextRequest) {
       console.error("[Guide API] insert lead", insertError);
     }
 
-    await sendEmail({
+    const envoye = await sendEmail({
       to: email,
       subject: `🏇 Votre Guide de l'Initié — 5 Secrets d'Experts EliteTurf`,
       html: buildGuideEmail(prenom),
     });
+    // Ne pas annoncer « Guide envoyé » quand l'e-mail n'est pas parti. Le contact
+    // est déjà enregistré : un nouvel essai renvoie le guide sans créer de doublon.
+    if (!envoye) {
+      return NextResponse.json(
+        { error: "Le guide n'a pas pu être envoyé. Réessayez dans un instant." },
+        { status: 502 },
+      );
+    }
 
     return NextResponse.json({ success: true });
   } catch (err) {
