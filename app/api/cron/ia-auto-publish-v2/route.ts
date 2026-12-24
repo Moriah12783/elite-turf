@@ -17,8 +17,7 @@
  *               (l'admin a validé via /admin/pronostics/ai-review) → SKIP.
  *     GUARD B — une publication PREMIUM manuelle/non-IA existe pour le jour
  *               (pronostics.publie=true, niveau PRO/ELITE, source<>'AI-MULTI-AGENT')
- *               → SKIP. (Le prono GRATUIT auto quotidien est ignoré : il est
- *               automatisé par /api/cron/pronostic-gratuit, pas "manuel".)
+ *               → SKIP. (Un prono GRATUIT est ignoré : ce n'est pas du premium.)
  *
  *   Sinon → promeut chaque brouillon PENDING non-REJECTED du jour en
  *   réutilisant la route admin existante POST /api/admin/ai-review/:id/publish
@@ -108,7 +107,7 @@ export async function GET(req: NextRequest) {
     }
 
     // ── GUARD B — publication PREMIUM manuelle/non-IA déjà présente ───────
-    // On ignore le niveau GRATUIT (automatisé par /api/cron/pronostic-gratuit)
+    // On ignore le niveau GRATUIT (publié à part, à la main)
     // et les lignes source='AI-MULTI-AGENT' (publiées par ce filet ou la
     // review admin — déjà couvertes par GUARD A).
     const { data: pubsRaw, error: pubErr } = await supabase

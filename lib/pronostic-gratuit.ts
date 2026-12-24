@@ -1,12 +1,40 @@
 /**
  * lib/pronostic-gratuit.ts
  *
- * Fonctions partagées pour la sélection automatique du pronostic gratuit quotidien.
- * Utilisées par :
- *   - app/api/admin/pronostic-gratuit/route.ts (POST)
- *   - app/api/cron/pronostic-gratuit/route.ts  (GET cron)
- *   - app/(admin)/admin/pronostic-gratuit/page.tsx (Server Component)
+ * Règles PURES du pronostic gratuit : courses permises, sélection, analyse.
+ * Lecture en base : lib/pronostic-gratuit-data.ts.
  */
+import { CONFIDENCE_CONFIG, type Confidence } from "@/types";
+import { limitesLonaci } from "@/lib/turf/lonaci-fermeture";
+import { cotesPlausibles } from "@/lib/cotes/fiabilite";
+
+export const TAILLE_GRATUIT = 5;
+
+/** `pronostics.confiance` est un TEXTE : un nombre est refusé par la base. */
+export function confianceValide(valeur: unknown): Confidence | null {
+  return typeof valeur === "string" && Object.prototype.hasOwnProperty.call(CONFIDENCE_CONFIG, valeur)
+    ? (valeur as Confidence)
+    : null;
+}
+
+/**
+ * Courses permises, la plus intéressante d'abord : Tiercé, jouable à la LONACI,
+ * kiosque encore ouvert, et jamais le Quinté+ / Nationale 1 (réservé aux abonnés).
+ */
+export function coursesGratuit<T extends Record<string, any>>(courses: T[], maintenantMs: number): T[] {
+  return courses
+    .filter((c) => {
+      const paris: string[] = c.paris_disponibles || [];
+      const limites = limitesLonaci(c.date_course, c.heure_depart);
+      return (paris.includes("TIERCE") || paris.includes("TIERCE_ORDRE"))
+        && !paris.includes("QUINTE_PLUS")
+        && c.nationale !== 1
+        && c.jouable_afrique === true
+        && limites !== null
+        && maintenantMs < limites.kiosqueMs;
+    })
+    .sort((a, b) => scoreCourse(b) - scoreCourse(a));
+}
 
 /** Score une course selon son intérêt pour le pronostic gratuit du jour */
 export function scoreCourse(c: any): number {
@@ -32,17 +60,24 @@ export function scoreCourse(c: any): number {
   return score;
 }
 
-/** Sélectionne les 5 meilleurs chevaux selon les cotes PMU */
+/**
+ * Les 5 mieux cotés, favori d'abord : le site lit cet ordre (« 1er choix », base).
+ * Seules les cotes PMU comptent (« lonaci » peut être une estimation par les gains).
+ * Vide s'il n'y en a pas 5 vraies : la sélection serait inventée.
+ */
 export function buildSelection(partants: any[]): number[] {
-  // Trier par cote croissante (favoris en tête), ignorer ceux sans cote
-  const avecCote = [...partants]
-    .filter((p: any) => p.cote && Number(p.cote) > 0)
+  const cotes = partants
+    .filter((p: any) => !p.non_partant && p.cote_source === "pmu" && Number(p.cote) > 0)
     .sort((a: any, b: any) => Number(a.cote) - Number(b.cote));
+  if (cotes.length < TAILLE_GRATUIT || !cotesPlausibles(cotes.map((p: any) => p.cote))) return [];
+  return cotes.slice(0, TAILLE_GRATUIT).map((p: any) => p.numero);
+}
 
-  const sansCote = partants.filter((p: any) => !p.cote || Number(p.cote) <= 0);
-
-  const ordered = [...avecCote, ...sansCote];
-  return ordered.slice(0, 5).map((p: any) => p.numero).sort((a: number, b: number) => a - b);
+/** 3 à 5 numéros distincts, tous partants. */
+export function selectionValide(selection: unknown, partants: any[]): selection is number[] {
+  if (!Array.isArray(selection) || selection.length < 3 || selection.length > TAILLE_GRATUIT) return false;
+  const numeros = partants.filter((p: any) => !p.non_partant).map((p: any) => p.numero);
+  return selection.every((n, i) => numeros.indexOf(n) !== -1 && selection.indexOf(n) === i);
 }
 
 /** Génère une analyse courte automatique pour le pronostic gratuit */
