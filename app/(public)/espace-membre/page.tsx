@@ -15,6 +15,8 @@ import PageHero from "@/components/layout/PageHero";
 import ProfileEditForm from "@/components/membre/ProfileEditForm";
 import TransactionsHistory from "@/components/membre/TransactionsHistory";
 import { chargerHistoriquePaiements, idFormuleAbonne } from "@/lib/membre/historique-paiements";
+import { reconductionsEnCours } from "@/lib/abonnements/acces-paiement";
+import { effectiveSubscription } from "@/lib/auth/subscription";
 import AnnulerRenouvellement from "@/components/membre/AnnulerRenouvellement";
 import GuideUtilisation from "@/components/membre/GuideUtilisation";
 
@@ -91,7 +93,8 @@ export default async function EspaceMembrePage() {
   const serviceClient = createServiceClient();
 
   // Fetch en parallèle : profil + abonnement actif + pronostics récents + paiements
-  const [profileRes, abonnementRes, pronosticsRes, historiquePaiements] = await Promise.all([
+  // + renouvellements par carte
+  const [profileRes, abonnementRes, pronosticsRes, historiquePaiements, reconductions] = await Promise.all([
     serviceClient
       .from("profiles")
       .select("nom_complet, email, phone, pays, ville, statut_abonnement, date_inscription, date_expiration_abonnement, avatar_url")
@@ -101,7 +104,7 @@ export default async function EspaceMembrePage() {
     serviceClient
       .from("abonnements")
       .select(`
-        id, date_debut, date_fin, statut, auto_renouvellement, stripe_subscription_id,
+        id, stripe_subscription_id,
         plan:plan_id(id, nom, prix_fcfa, duree_jours, acces_performance, acces_elite)
       `)
       .eq("user_id", user.id)
@@ -127,19 +130,22 @@ export default async function EspaceMembrePage() {
 
     // Côté serveur (CLAUDE.md, règle 3) : null si la lecture échoue.
     chargerHistoriquePaiements(serviceClient, user.id),
+
+    reconductionsEnCours(serviceClient, user.id),
   ]);
 
   const profile = profileRes.data;
   const abonnement = abonnementRes.data;
-  // Renouvellement automatique : actif uniquement si une subscription Stripe est
-  // rattachée ET le flag auto-renouvellement est vrai (annulable depuis ici).
-  const ab = abonnement as any;
-  const hasStripeSub   = !!ab?.stripe_subscription_id;
-  const autoRenewActif = hasStripeSub && !!ab?.auto_renouvellement;
+  // Affiché et annulable même accès expiré : Stripe peut encore réessayer la carte.
+  const autoRenewActif = reconductions.lignes.length > 0;
+  // Renouvellements illisibles : ne rien affirmer plutôt que « désactivé ».
+  const hasStripeSub   = !reconductions.error && !!(abonnement as any)?.stripe_subscription_id;
   const recentPronostics = ((pronosticsRes.data as any[]) || []) as Pronostic[];
 
   // Calculer les stats personnelles (simplifiées)
-  const statusKey = (profile?.statut_abonnement || "GRATUIT") as keyof typeof STATUS_CONFIG;
+  const statusKey = effectiveSubscription(
+    profile?.statut_abonnement, profile?.date_expiration_abonnement,
+  ) as keyof typeof STATUS_CONFIG;
   const statusCfg = STATUS_CONFIG[statusKey] || STATUS_CONFIG.GRATUIT;
   const StatusIcon = statusCfg.Icon;
 
@@ -260,7 +266,7 @@ export default async function EspaceMembrePage() {
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 space-y-8">
 
         {/* ── ALERTE EXPIRATION IMMINENTE ───────────────────────────── */}
-        {joursRestants > 0 && joursRestants <= 5 && (
+        {!reconductions.error && !autoRenewActif && joursRestants > 0 && joursRestants <= 5 && (
           <div className="flex items-start gap-3 p-4 rounded-xl bg-status-partial/10 border border-status-partial/30">
             <Bell className="w-5 h-5 text-status-partial flex-shrink-0 mt-0.5" />
             <div className="flex-1">
@@ -364,26 +370,14 @@ export default async function EspaceMembrePage() {
                 </div>
               )}
 
-              {/* ── Renouvellement automatique ─────────────────────────── */}
-              {autoRenewActif ? (
-                <div className="mt-4 p-3 rounded-xl bg-gold-faint border border-gold-primary/20">
-                  <p className="text-text-primary text-sm font-semibold flex items-center gap-1.5">
-                    <RefreshCw className="w-3.5 h-3.5 text-gold-primary" />
-                    Renouvellement automatique activé
-                  </p>
-                  <p className="text-text-muted text-xs mt-0.5 mb-2">
-                    Votre accès sera reconduit à l&apos;échéance. Annulable à tout moment, sans frais.
-                  </p>
-                  <AnnulerRenouvellement dateFin={ab?.date_fin ?? null} />
-                </div>
-              ) : hasStripeSub ? (
+              {hasStripeSub && !autoRenewActif && joursRestants > 0 && (
                 <div className="mt-4 p-3 rounded-xl bg-bg-elevated border border-border">
                   <p className="text-text-secondary text-xs">
                     Renouvellement automatique <span className="font-semibold">désactivé</span>.
                     Votre accès s&apos;arrêtera à l&apos;échéance.
                   </p>
                 </div>
-              ) : null}
+              )}
 
               <div className="mt-4 flex gap-2">
                 <Link
@@ -397,6 +391,20 @@ export default async function EspaceMembrePage() {
             </div>
           )}
         </div>
+
+        {/* ── RENOUVELLEMENT AUTOMATIQUE ────────────────────────────── */}
+        {autoRenewActif && (
+          <AnnulerRenouvellement
+            dateFin={joursRestants > 0 ? profile?.date_expiration_abonnement ?? null : null}
+            situation={
+              joursRestants > 0
+                ? "Votre carte est débitée à chaque période, et chaque paiement prolonge votre accès."
+                : statusKey === "GRATUIT" || statusKey === "EXPIRE"
+                  ? "Votre accès a expiré, mais votre carte peut encore être débitée pour le reconduire."
+                  : "Votre accès n'a pas de date de fin : ce renouvellement est inutile, vous pouvez l'annuler."
+            }
+          />
+        )}
 
         {/* ── INDICATEUR RENTABILITÉ ────────────────────────────────── */}
         {dix_derniers.length > 0 && (

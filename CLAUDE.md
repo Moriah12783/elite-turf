@@ -50,7 +50,7 @@ npx vitest run       # tests (lib/**/*.test.ts)
   - Écritures, dans l'ordre : profil (statut + `date_expiration_abonnement`), puis ligne `abonnements` ACTIF (les anciennes passent EXPIRE), puis `transactions` SUCCES (`ORANGE_MONEY`/`WAVE`, XOF, référence `ET-MM-…`), puis e-mail de confirmation (case cochée par défaut).
   - Décisions de Steph : un abonné encore actif garde ses jours (prolongation depuis sa date de fin) ; paiement enregistré ; e-mail automatique.
   - Refus : compte introuvable ou en double ; renouvellement automatique par carte en cours ; accès permanent ; doublon probable (moins de 10 min ou même référence d'opérateur).
-  - **Ne plus activer à la main en base.** C'est la ligne `abonnements` (`date_fin`) que le cron `expire-abonnements` lit pour repasser le profil en `EXPIRE`.
+  - **Ne plus activer à la main en base.** Le cron `expire-abonnements` ferme les lignes `abonnements` à leur `date_fin` et repasse le profil en `EXPIRE` d'après **sa** `date_expiration_abonnement` ; un accès sans date de fin n'est jamais coupé.
   - ⚠️ Table `plans` : Starter = « Découverte », Pro = « Performance » (`lib/plans/resolve.ts`).
 - Le bouton « ✉ Confirmation » de `/admin/utilisateurs` (POST `/api/admin/renvoyer-confirmation`) renvoie l'e-mail si besoin. L'envoi et le journal sont partagés via `lib/abonnements/confirmation.ts`.
 - **Paystack reste coupé** : `PAYSTACK_AVAILABLE = false` (`lib/promo.ts`).

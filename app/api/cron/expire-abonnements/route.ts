@@ -6,8 +6,12 @@ import { createServiceClient } from "@/lib/supabase/server";
  * Planifié : chaque nuit à 01h00 UTC
  * Vercel Cron : "0 1 * * *"
  *
- * 1. Passe les abonnements expirés de ACTIF → EXPIRE
- * 2. Met à jour le statut_abonnement du profil → EXPIRE
+ * 1. Ferme les lignes `abonnements` ACTIF dont la date de fin est passée.
+ * 2. Passe en EXPIRE les profils payants dont la date d'expiration est passée.
+ *
+ * Le profil est jugé sur SA date, jamais sur les lignes : un paiement prolonge le
+ * profil avant sa ligne, et une panne entre les deux coupait la période payée. Un
+ * accès sans date de fin (permanent) n'est jamais coupé.
  */
 export async function GET(req: NextRequest) {
   const authHeader = req.headers.get("authorization");
@@ -22,66 +26,30 @@ export async function GET(req: NextRequest) {
   const supabase = createServiceClient();
   const now = new Date().toISOString();
 
-  // 1. Trouver les abonnements actifs dont la date de fin est passée
-  const { data: expiredAbos, error: fetchErr } = await supabase
-    .from("abonnements")
-    .select("id, user_id")
-    .eq("statut", "ACTIF")
-    .lt("date_fin", now);
-
-  if (fetchErr) {
-    console.error("[cron/expire] Erreur fetch:", fetchErr);
-    return NextResponse.json({ error: fetchErr.message }, { status: 500 });
-  }
-
-  if (!expiredAbos?.length) {
-    return NextResponse.json({ success: true, expired: 0, timestamp: now });
-  }
-
-  const userIds = Array.from(new Set(expiredAbos.map((a) => a.user_id)));
-  const aboIds = expiredAbos.map((a) => a.id);
-
-  // 2. Marquer les abonnements comme EXPIRE
-  const { error: updateAboErr } = await supabase
+  const { data: abos, error: aboErr } = await supabase
     .from("abonnements")
     .update({ statut: "EXPIRE" })
-    .in("id", aboIds);
+    .eq("statut", "ACTIF")
+    .lt("date_fin", now)
+    .select("id");
 
-  if (updateAboErr) {
-    console.error("[cron/expire] Erreur update abonnements:", updateAboErr);
-  }
+  const { data: profils, error: profilErr } = await supabase
+    .from("profiles")
+    .update({ statut_abonnement: "EXPIRE", date_expiration_abonnement: null })
+    .in("statut_abonnement", ["STARTER", "PRO", "ELITE"])
+    .lt("date_expiration_abonnement", now)
+    .select("id");
 
-  // 3. Vérifier pour chaque user s'il a encore un abonnement actif
-  //    Si non → passer son profil à EXPIRE
-  let profilesUpdated = 0;
-
-  for (const userId of userIds) {
-    const { data: activeAbo } = await supabase
-      .from("abonnements")
-      .select("id")
-      .eq("user_id", userId)
-      .eq("statut", "ACTIF")
-      .limit(1)
-      .single();
-
-    if (!activeAbo) {
-      await supabase
-        .from("profiles")
-        .update({
-          statut_abonnement: "EXPIRE",
-          date_expiration_abonnement: null,
-        })
-        .eq("id", userId);
-
-      profilesUpdated++;
-    }
+  if (aboErr || profilErr) {
+    console.error("[cron/expire]", aboErr ?? profilErr);
+    return NextResponse.json({ error: (aboErr ?? profilErr)?.message }, { status: 500 });
   }
 
   const result = {
     success: true,
     timestamp: now,
-    abonnementsExpires: aboIds.length,
-    profilesMisAJour: profilesUpdated,
+    abonnementsExpires: abos.length,
+    profilesMisAJour: profils.length,
   };
 
   console.log("[cron/expire-abonnements]", result);

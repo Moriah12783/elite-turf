@@ -4,6 +4,8 @@
  * Helpers PURS (aucune I/O) pour le renouvellement automatique Stripe.
  * Isolés ici pour être testables sans réseau ni base (renewal.test.ts).
  */
+import { createHash } from "crypto";
+
 
 /**
  * Stripe émet un `invoice.paid` à CHAQUE cycle. On ne traite comme un
@@ -22,6 +24,16 @@ export function isRenewalInvoice(billingReason: string | null | undefined): bool
  */
 export function renewalTxRef(invoiceId: string): string {
   return `ET-STRIPE-INV-${invoiceId}`;
+}
+
+/**
+ * Identifiant (UUID) de la transaction d'une facture, toujours le même : si Stripe
+ * livre deux fois le webhook au même moment, la clé primaire refuse la seconde
+ * ligne et la facture ne prolonge l'accès qu'une fois.
+ */
+export function renewalTxId(invoiceId: string): string {
+  const h = createHash("sha256").update(invoiceId).digest("hex");
+  return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20, 32)].join("-");
 }
 
 /**

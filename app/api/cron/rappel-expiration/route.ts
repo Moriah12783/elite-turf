@@ -5,6 +5,7 @@ import { templateRappelExpiration } from "@/lib/email/templates/rappel-expiratio
 import { journaliserEmail, typeRappelExpiration, type TypeRappelExpiration } from "@/lib/email/journal";
 import { planDepuisNomTable } from "@/lib/plans/noms";
 import { estAdresseTechnique } from "@/lib/abonnements/sans-email";
+import { accesContinue } from "@/lib/paiement/reabonnement";
 
 /**
  * Cron job — Rappels d'expiration d'abonnement
@@ -54,10 +55,14 @@ export async function GET(req: NextRequest) {
         plans:plan_id ( nom ),
         profiles:user_id (
           nom_complet,
+          statut_abonnement,
+          date_expiration_abonnement,
           email:id
         )
       `)
       .eq("statut", "ACTIF")
+      // Renouvellement automatique : rien à payer, « vous perdrez l'accès » serait faux.
+      .eq("auto_renouvellement", false)
       .gte("date_fin", dateDebut.toISOString())
       .lte("date_fin", dateFin.toISOString());
 
@@ -83,9 +88,15 @@ export async function GET(req: NextRequest) {
         continue;
       }
       try {
+        const profile = abo.profiles as unknown as
+          | { nom_complet?: string; statut_abonnement: string | null; date_expiration_abonnement: string | null }
+          | null;
+        if (profile && accesContinue({ statut: profile.statut_abonnement, expiration: profile.date_expiration_abonnement }, abo.date_fin)) {
+          skipped++;
+          continue;
+        }
         const { data: userData } = await supabase.auth.admin.getUserById(abo.user_id);
         const email = userData?.user?.email;
-        const profile = abo.profiles as { nom_complet?: string } | null;
         const nomComplet = profile?.nom_complet || "Champion";
 
         // Abonné sans e-mail (adresse technique) : Steph le relance sur WhatsApp.

@@ -3,6 +3,8 @@ import Link from "next/link";
 import { CheckCircle, Crown, ArrowRight, Star, Zap } from "lucide-react";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { PLAN_CONFIG } from "@/types";
+import { effectiveSubscription } from "@/lib/auth/subscription";
+import { estPayant } from "@/lib/paiement/activation-mobile-money";
 import TrackPurchase from "@/components/analytics/TrackPurchase";
 import { verifyAndActivateStripe } from "@/lib/stripe/activate";
 import { fetchPaystackTransaction, activateSubscriptionFromPaystack } from "@/lib/paystack/activate";
@@ -113,9 +115,8 @@ export default async function PaiementSuccesPage({
 
   // Accès RÉELLEMENT actif (source de vérité = profil) — pour ne plus afficher un
   // « ACTIF » cosmétique si l'activation n'a pas abouti (audit 2026-06-13).
-  const accesActif = !!(
-    profile?.date_expiration_abonnement &&
-    new Date(profile.date_expiration_abonnement).getTime() > Date.now()
+  const accesActif = !!profile && estPayant(
+    effectiveSubscription(profile.statut_abonnement, profile.date_expiration_abonnement),
   );
 
   // ── GA4 funnel event : purchase ──

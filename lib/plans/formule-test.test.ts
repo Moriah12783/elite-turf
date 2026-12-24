@@ -1,6 +1,6 @@
 /**
  * Les formules de test ouvrent un vrai accès payant pour 1 € ou 1 FCFA : seul
- * l'administrateur peut démarrer leur paiement. Ce test appelle les trois vraies
+ * l'administrateur peut démarrer leur paiement. Ce test appelle les deux vraies
  * routes, avec une base et des prestataires factices qui notent chaque appel.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -11,8 +11,6 @@ const etat = vi.hoisted(() => {
   process.env.CRON_SECRET = "secret-cron-de-test";
   process.env.STRIPE_SECRET_KEY = "sk_test_factice";
   process.env.PAYSTACK_SECRET_KEY = "sk_test_factice";
-  process.env.CINETPAY_API_KEY = "factice";
-  process.env.CINETPAY_SITE_ID = "factice";
   return {
     session:  null as string | null,
     panne:    false,
@@ -33,6 +31,7 @@ vi.mock("@/lib/supabase/server", () => ({
       insert: async () => { etat.inserts.push(table); return { error: null }; },
       select: (colonnes: string) => ({
         eq: (_c: string, id: string) => ({
+          eq: () => ({ not: async () => ({ data: [], error: null }) }), // renouvellements en cours : aucun
           single: async () => {
             etat.lectures.push(`${table}.${colonnes}`);
             if (etat.panne && colonnes === "role") return { data: null, error: { message: "panne" } };
@@ -48,9 +47,8 @@ import { PLAN_CONFIG } from "@/types";
 import { estFormuleDeTest } from "./formule-test";
 import { POST as stripe } from "@/app/api/paiement/stripe/checkout/route";
 import { POST as paystack } from "@/app/api/paystack/initier/route";
-import { POST as cinetpay } from "@/app/api/paiement/initier/route";
 
-const ROUTES = [["stripe", stripe], ["paystack", paystack], ["cinetpay", cinetpay]] as const;
+const ROUTES = [["stripe", stripe], ["paystack", paystack]] as const;
 const TESTS = ["test", "test-paystack"];
 const VRAIES = ["starter", "pro", "elite"];
 
@@ -118,7 +116,7 @@ describe("formules de test réservées à l'administrateur", () => {
       }
       expect(etat.inserts).toHaveLength(3);
       expect(etat.appels).toHaveLength(3);
-      expect(etat.lectures).toEqual(Array(3).fill("profiles.nom_complet"));
+      expect(etat.lectures).not.toContain("profiles.role");
     });
   }
 });

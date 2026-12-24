@@ -28,7 +28,7 @@ export type Operateur = "ORANGE_MONEY" | "WAVE";
 export const OPERATEURS: Record<Operateur, string> = { ORANGE_MONEY: "Orange Money", WAVE: "Wave" };
 
 const PALIER_PAR_FORMULE: Record<string, Palier> = { starter: "STARTER", pro: "PRO", elite: "ELITE" };
-const RANG: Record<Palier, number> = { STARTER: 1, PRO: 2, ELITE: 3 };
+export const RANG: Record<Palier, number> = { STARTER: 1, PRO: 2, ELITE: 3 };
 const JOUR_MS = 24 * 60 * 60 * 1000;
 
 export function palierDeFormule(formule: string): Palier | null {
@@ -69,11 +69,11 @@ export interface Periode {
   differe: boolean;
 }
 
-function estPayant(statut: string | null): statut is Palier {
+export function estPayant(statut: string | null): statut is Palier {
   return statut === "STARTER" || statut === "PRO" || statut === "ELITE";
 }
 
-function estActif(etat: EtatAbonne, maintenant: Date): boolean {
+export function estActif(etat: EtatAbonne, maintenant: Date): boolean {
   return estPayant(etat.statut) && !!etat.expiration && Date.parse(etat.expiration) > maintenant.getTime();
 }
 

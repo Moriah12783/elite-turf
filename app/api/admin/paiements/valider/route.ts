@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { PLAN_CONFIG } from "@/types";
-import { resolvePlanUuid } from "@/lib/plans/resolve";
+import { ouvrirAcces, reconductionsEnCours } from "@/lib/abonnements/acces-paiement";
+import { accesFixe } from "@/lib/paiement/reabonnement";
 import {
   palierDeFormule,
-  calculerPeriode,
   avertissements,
+  estActif,
+  estPayant,
   formuleDeTransaction,
   estPaiementCarte,
 } from "@/lib/paiement/activation-mobile-money";
@@ -38,10 +40,9 @@ const erreur = (code: string) => redirect(`/admin/paiements?error=${code}`);
  *     abonné encore actif → jours ajoutés après sa date de fin ; refus si
  *     paiement par carte, renouvellement par carte en cours, accès permanent ;
  *   - référence Paystack (ET-PS-) → refus si Paystack ne confirme pas la somme ;
- *   - la transaction est RÉSERVÉE (EN_ATTENTE → SUCCES, mise à jour
- *     conditionnelle) avant l'activation : un double clic ne valide pas deux
- *     fois. Si l'activation du profil échoue, elle repasse EN_ATTENTE et
- *     l'admin peut réessayer (avant : SUCCES écrit d'abord, réessai bloqué) ;
+ *   - même ouverture d'accès que les paiements en ligne (ouvrirAcces) : un double
+ *     clic, ou une activation automatique au même moment, ne compte qu'une fois.
+ *     En échec, la transaction reste EN_ATTENTE et l'admin peut réessayer ;
  *   - e-mail de confirmation journalisé (lib/abonnements/confirmation.ts).
  */
 export async function POST(req: NextRequest) {
@@ -61,7 +62,7 @@ export async function POST(req: NextRequest) {
 
   const { data: tx, error: txErr } = await admin
     .from("transactions")
-    .select("id, user_id, statut, methode, montant_fcfa, reference_operateur, metadata")
+    .select("id, user_id, statut, methode, montant_fcfa, reference_operateur, created_at, metadata")
     .eq("id", txId)
     .single();
   if (txErr || !tx) {
@@ -91,117 +92,65 @@ export async function POST(req: NextRequest) {
     .single();
   if (errProfil || !profil) return erreur("membre_introuvable");
 
-  const { data: aboCarte, error: errCarte } = await admin
-    .from("abonnements")
-    .select("id")
-    .eq("user_id", profil.id)
-    .eq("statut", "ACTIF")
-    .eq("auto_renouvellement", true)
-    .not("stripe_subscription_id", "is", null)
-    .limit(1);
+  const { lignes: aboCarte, error: errCarte } = await reconductionsEnCours(admin, profil.id);
   if (errCarte) return erreur("erreur_controle");
-  if (aboCarte && aboCarte.length > 0) return erreur("renouvellement_carte");
+  if (aboCarte.length > 0) return erreur("renouvellement_carte");
 
   const maintenant = new Date();
   const etat = { statut: profil.statut_abonnement ?? null, expiration: profil.date_expiration_abonnement ?? null };
-  const periode = calculerPeriode(etat, plan.duree_jours, maintenant);
-  if ("erreur" in periode) return erreur("acces_permanent");
-  // « Valider » agit en un clic, sans aperçu : pas de passage silencieux à une
-  // formule inférieure pour un abonné encore actif. « Activer » (Gérer les
-  // membres) affiche l'avertissement et laisse l'admin décider.
-  if (avertissements(etat, palier, maintenant).length > 0) return erreur("retrogradation");
+  // Déjà compté par une activation automatique interrompue : il ne reste qu'à
+  // régler la transaction, l'accès ne bouge plus.
+  const dejaCompte = !!accesFixe(tx.metadata);
+  if (!dejaCompte) {
+    if (estPayant(etat.statut) && !etat.expiration) return erreur("acces_permanent");
+    // « Valider » agit en un clic, sans aperçu : pas de passage silencieux à une
+    // formule inférieure pour un abonné encore actif. « Activer » (Gérer les
+    // membres) affiche l'avertissement et laisse l'admin décider.
+    if (avertissements(etat, palier, maintenant).length > 0) return erreur("retrogradation");
+  }
 
-  const planUuid = await resolvePlanUuid(plan);
-  if (!planUuid) return erreur("formule_absente_en_base");
+  // ── 1. L'accès (profil), puis la ligne `abonnements` ────────────────────
+  const ouverture = await ouvrirAcces(admin, {
+    tx, userId: profil.id, paye: palier, dureeJours: plan.duree_jours, planId: plan.id, plan,
+  });
+  if ("erreur" in ouverture) {
+    console.error("[Valider] Activation impossible:", ouverture.erreur);
+    return erreur("erreur_activation");
+  }
+  const { acces, abonnementId } = ouverture;
 
-  // ── Réservation : EN_ATTENTE → SUCCES, seulement si personne ne l'a fait ─
-  const { data: reservee, error: errReserve } = await admin
+  // ── 2. La transaction : EN_ATTENTE → SUCCES, si personne ne l'a déjà fait ─
+  const { data: reglee, error: errRegle } = await admin
     .from("transactions")
-    .update({ statut: "SUCCES" })
+    .update({ statut: "SUCCES", abonnement_id: abonnementId })
     .eq("id", txId)
     .eq("statut", "EN_ATTENTE")
     .select("id");
-  if (errReserve) {
-    console.error("[Valider] Erreur update transaction:", errReserve.message);
+  if (errRegle) {
+    console.error("[Valider] Erreur update transaction:", errRegle.message);
     return erreur("erreur_transaction");
   }
-  if (!reservee || reservee.length === 0) return erreur("deja_valide");
-
-  // ── 1. Le profil (l'accès) ──────────────────────────────────────────────
-  const { error: errAcces } = await admin
-    .from("profiles")
-    .update({
-      statut_abonnement:          palier,
-      date_expiration_abonnement: periode.fin,
-      date_debut_abonnement:      periode.debut,
-      plan_id:                    plan.id,
-    })
-    .eq("id", profil.id);
-  if (errAcces) {
-    console.error("[Valider] Activation du profil impossible:", errAcces.message);
-    // Rien n'est activé : la transaction redevient validable… si ce retour
-    // arrière réussit. Sinon elle reste « Validé » sans accès ouvert, et le
-    // bouton disparaît : il faut le dire, pas annoncer un réessai possible.
-    const { error: errRetour } = await admin
-      .from("transactions")
-      .update({ statut: "EN_ATTENTE" })
-      .eq("id", txId)
-      .eq("statut", "SUCCES");
-    if (errRetour) {
-      console.error(
-        `[Valider] INCOHÉRENCE : transaction ${txId} SUCCES, profil ${profil.id} NON activé :`,
-        errRetour.message,
-      );
-      return erreur("incoherence_activation");
-    }
-    return erreur("erreur_activation");
-  }
-
-  // ── 2. La ligne `abonnements` (lue par le cron d'expiration) ────────────
-  // Anciennes lignes ACTIF clôturées AVANT l'insertion : cf. le bouton
-  // « Activer » (/api/admin/abonnements/activer-mobile-money).
-  const { error: errCloture } = await admin
-    .from("abonnements")
-    .update({ statut: "EXPIRE" })
-    .eq("user_id", profil.id)
-    .eq("statut", "ACTIF");
-  const { data: abonnement, error: errAbo } = await admin
-    .from("abonnements")
-    .insert({
-      user_id:             profil.id,
-      plan_id:             planUuid,
-      date_debut:          periode.debut.slice(0, 10),
-      date_fin:            periode.fin.slice(0, 10),
-      statut:              "ACTIF",
-      auto_renouvellement: false,
-      transaction_id:      txId,
-    })
-    .select("id")
-    .single();
-  if (abonnement?.id) {
-    await admin.from("transactions").update({ abonnement_id: abonnement.id }).eq("id", txId);
-  }
-  if (errCloture || errAbo) {
-    console.error("[Valider] Ligne abonnements:", errCloture?.message, errAbo?.message);
-  }
+  if (!reglee?.length) return erreur("deja_valide");
 
   // ── 3. L'e-mail de confirmation (journalisé) ────────────────────────────
-  const envoi = await envoyerConfirmationAbonnement(admin, {
+  const envoi = !acces.fin ? { ok: true } : await envoyerConfirmationAbonnement(admin, {
     id:         profil.id,
     email:      profil.email,
     nomComplet: profil.nom_complet ?? null,
-    palier,
-    expiration: periode.fin,
+    palier:     acces.statut,
+    expiration: acces.fin,
   });
 
+  const prolongation = !dejaCompte && estActif(etat, maintenant);
   console.log(
-    `[Valider] ✓ Transaction ${txId} validée → user ${profil.id} → ${palier} jusqu'au ${periode.fin}` +
-      (periode.prolongation ? " (prolongation)" : ""),
+    `[Valider] ✓ Transaction ${txId} validée → user ${profil.id} → ${acces.statut} jusqu'au ${acces.fin}` +
+      (prolongation ? " (prolongation)" : ""),
   );
 
-  const params = new URLSearchParams({ success: palier, expire: periode.fin.slice(0, 10) });
-  if (periode.prolongation) params.set("prolonge", "1");
+  const params = new URLSearchParams({ success: acces.statut });
+  if (acces.fin) params.set("expire", acces.fin.slice(0, 10));
+  if (prolongation) params.set("prolonge", "1");
   if (!envoi.ok) params.set("email", "echec");
-  if (errAbo) params.set("abonnement", errCloture ? "echec_risque" : "echec");
+  if (!abonnementId && acces.fin) params.set("abonnement", "echec");
   return redirect(`/admin/paiements?${params.toString()}`);
 }
