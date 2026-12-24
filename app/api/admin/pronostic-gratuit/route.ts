@@ -5,17 +5,13 @@
  * Appelé par la page admin ou par le cron.
  *
  * Body : { course_id, selection: number[], analyse_courte, confiance }
+ * confiance : FAIBLE, MOYEN, ELEVE ou TRES_ELEVE (MOYEN si absent).
  */
 import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
 import { requireAdminAuth } from "@/lib/auth/checkAdminAuth";
-
-function getTodayParis(): string {
-  return new Intl.DateTimeFormat("fr-FR", {
-    timeZone: "Europe/Paris",
-    year: "numeric", month: "2-digit", day: "2-digit",
-  }).format(new Date()).split("/").reverse().join("-");
-}
+import { confianceValide, selectionValide } from "@/lib/pronostic-gratuit";
+import { coursePermise, gratuitDuJour } from "@/lib/pronostic-gratuit-data";
 
 // ── POST : créer le pronostic gratuit ───────────────────────────────────────
 
@@ -25,26 +21,32 @@ export async function POST(req: NextRequest) {
   if (authError) return authError;
 
   const body = await req.json();
-  const { course_id, selection, analyse_courte, confiance = 3 } = body;
+  const { course_id, selection, analyse_courte } = body;
+  const confiance = confianceValide(body.confiance ?? "MOYEN");
 
   if (!course_id || !Array.isArray(selection) || selection.length === 0 || !analyse_courte) {
     return NextResponse.json({ error: "Données manquantes" }, { status: 400 });
   }
+  if (!confiance) {
+    return NextResponse.json({ error: "Confiance inconnue (FAIBLE, MOYEN, ELEVE ou TRES_ELEVE)" }, { status: 400 });
+  }
 
   const supabase = createServiceClient();
-  const today = getTodayParis();
 
-  // Vérifier qu'il n'y en a pas déjà un aujourd'hui
-  const { data: existing } = await supabase
-    .from("pronostics")
-    .select("id")
-    .eq("niveau_acces", "GRATUIT")
-    .eq("publie", true)
-    .gte("date_publication", today)
-    .maybeSingle();
-
-  if (existing) {
-    return NextResponse.json({ error: "Un pronostic gratuit est déjà publié aujourd'hui" }, { status: 409 });
+  // Tout est relu au moment de publier : la page admin a pu rester ouverte des heures.
+  try {
+    const permise = await coursePermise(supabase, course_id, Date.now());
+    if (!permise) {
+      return NextResponse.json({ error: "Course non permise : kiosque fermé, Quinté+, hors LONACI ou annulée" }, { status: 409 });
+    }
+    if (!selectionValide(selection, permise.partants)) {
+      return NextResponse.json({ error: "Sélection invalide : 3 à 5 partants distincts" }, { status: 400 });
+    }
+    if (await gratuitDuJour(supabase, permise.course.date_course)) {
+      return NextResponse.json({ error: "Un pronostic gratuit est déjà publié pour cette journée" }, { status: 409 });
+    }
+  } catch (e) {
+    return NextResponse.json({ error: e instanceof Error ? e.message : "Lecture impossible" }, { status: 500 });
   }
 
   const { data, error } = await supabase

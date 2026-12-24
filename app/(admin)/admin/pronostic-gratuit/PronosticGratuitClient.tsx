@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Star, CheckCircle2, XCircle, Loader2, RefreshCw, Send, Info } from "lucide-react";
+import { CONFIDENCE_CONFIG, type Confidence } from "@/types";
 
 interface Partant {
   id: string;
@@ -35,7 +36,7 @@ interface Props {
   noCoursesToday: boolean;
 }
 
-const CONFIANCE_LABELS = ["", "Faible", "Moyen", "Élevé", "Très élevé", "Maximum"];
+const NIVEAUX = Object.keys(CONFIDENCE_CONFIG) as Confidence[];
 
 export default function PronosticGratuitClient({
   alreadyPublished,
@@ -48,17 +49,17 @@ export default function PronosticGratuitClient({
 }: Props) {
   const [selection,  setSelection]  = useState<number[]>(initialSelection);
   const [analyse,    setAnalyse]    = useState(initialAnalyse);
-  const [confiance,  setConfiance]  = useState(3);
+  const [confiance,  setConfiance]  = useState<Confidence>("MOYEN");
   const [status,     setStatus]     = useState<"idle" | "loading" | "success" | "error">("idle");
   const [statusMsg,  setStatusMsg]  = useState("");
 
   function toggleHorse(numero: number) {
     setSelection(prev => {
       if (prev.includes(numero)) {
-        return prev.filter(n => n !== numero).sort((a, b) => a - b);
+        return prev.filter(n => n !== numero);
       }
       if (prev.length >= 5) return prev; // max 5
-      return [...prev, numero].sort((a, b) => a - b);
+      return [...prev, numero]; // ordre de choix : le premier est la base
     });
   }
 
@@ -122,11 +123,10 @@ export default function PronosticGratuitClient({
       <div className="card-base p-8 text-center max-w-lg mx-auto">
         <Info className="w-12 h-12 text-text-muted mx-auto mb-4" />
         <h2 className="font-serif text-lg font-bold text-text-primary mb-2">
-          Aucune course Tiercé disponible aujourd&apos;hui
+          Aucune course permise pour l&apos;instant
         </h2>
         <p className="text-text-secondary text-sm">
-          Le programme du jour ne contient pas encore de course Tiercé avec suffisamment de partants.
-          Revenez après la synchronisation PMU (7h–12h).
+          Il faut un Tiercé jouable à la LONACI, hors Quinté+, dont le kiosque est encore ouvert.
         </p>
         <button
           onClick={() => window.location.reload()}
@@ -194,6 +194,9 @@ export default function PronosticGratuitClient({
             </h3>
             <span className="text-text-muted text-xs">Cliquez pour sélectionner/désélectionner</span>
           </div>
+          {initialSelection.length === 0 && (
+            <p className="mb-3 text-xs text-status-partial">Moins de 5 cotes PMU pour cette course : aucun cheval n&apos;est proposé, à vous de choisir.</p>
+          )}
 
           <div className="space-y-2 max-h-96 overflow-y-auto">
             {partants.map((p: Partant) => {
@@ -269,22 +272,24 @@ export default function PronosticGratuitClient({
             Niveau de confiance
           </label>
           <div className="flex items-center gap-2">
-            {[1, 2, 3, 4, 5].map(n => (
+            {NIVEAUX.map(niveau => (
               <button
-                key={n}
+                key={niveau}
                 type="button"
-                onClick={() => setConfiance(n)}
+                onClick={() => setConfiance(niveau)}
+                aria-label={CONFIDENCE_CONFIG[niveau].label}
+                aria-pressed={niveau === confiance}
                 className="flex-1"
               >
                 <Star
                   className="w-6 h-6 mx-auto transition-colors"
-                  fill={n <= confiance ? "#C9A84C" : "transparent"}
-                  color={n <= confiance ? "#C9A84C" : "#3A3A50"}
+                  fill={CONFIDENCE_CONFIG[niveau].stars <= CONFIDENCE_CONFIG[confiance].stars ? "#C9A84C" : "transparent"}
+                  color={CONFIDENCE_CONFIG[niveau].stars <= CONFIDENCE_CONFIG[confiance].stars ? "#C9A84C" : "#3A3A50"}
                 />
               </button>
             ))}
           </div>
-          <p className="text-text-muted text-xs text-center mt-2">{CONFIANCE_LABELS[confiance]}</p>
+          <p className="text-text-muted text-xs text-center mt-2">{CONFIDENCE_CONFIG[confiance].label}</p>
         </div>
 
         {/* Aperçu */}
