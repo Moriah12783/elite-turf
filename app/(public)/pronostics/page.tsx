@@ -31,7 +31,7 @@ const PRONOSTICS_FAQ = [
   {
     question: "Quand les pronostics du jour sont-ils publiés ?",
     answer:
-      "Nos pronostics du jour sont publiés avant le départ de la course concernée. Vous pouvez recevoir une alerte par email et WhatsApp dès qu'un pronostic est disponible en complétant votre profil avec votre numéro de téléphone.",
+      "Nos pronostics du jour sont publiés avant le départ de la course concernée. Les abonnés peuvent être prévenus par e-mail dès la publication, et sur WhatsApp s'ils ont indiqué leur numéro dans leur profil.",
   },
   {
     question: "Qu'est-ce qu'un Quinté+ et comment le jouer ?",
@@ -51,7 +51,7 @@ const PRONOSTICS_FAQ = [
   {
     question: "Comment être notifié des nouveaux pronostics ?",
     answer:
-      "Trois options : (1) notifications WhatsApp pour les abonnés ayant complété leur téléphone, (2) newsletter email matinale gratuite, (3) push notifications navigateur. Vous pouvez activer ces options dans votre espace membre après inscription.",
+      "Les alertes sont réservées aux abonnés : un e-mail à la publication d'un pronostic inclus dans votre formule, et un message WhatsApp si vous avez indiqué votre numéro dans votre profil.",
   },
 ];
 
