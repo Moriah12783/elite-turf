@@ -48,8 +48,8 @@ export function NotreSelectionPromo({
               Notre lecture statistique pour{" "}
               <span className="text-gold-light font-semibold">structurer vos paris</span> et comprendre la
               course. Différente de nos{" "}
-              <span className="text-gold-light font-semibold">pronostics du jour</span> (analyse experte
-              réservée aux abonnés).
+              <span className="text-gold-light font-semibold">pronostics experts</span>, réservés aux
+              abonnés.
             </p>
           </div>
           <Link
@@ -75,7 +75,7 @@ export function NotreSelectionPromo({
         </div>
         <div className="mb-3">{Pastilles}</div>
         <p className="text-gold-light/90 text-xs leading-relaxed mb-3">
-          Lecture statistique pour structurer vos paris. Différente de nos pronostics du jour, réservés aux
+          Lecture statistique pour structurer vos paris. Différente de nos pronostics experts, réservés aux
           abonnés.
         </p>
         <Link

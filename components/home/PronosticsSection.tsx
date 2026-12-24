@@ -5,7 +5,7 @@ import {
   MapPin, Clock, Zap, Globe2, CheckCircle2, Hourglass,
 } from "lucide-react";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
-import { isJouableAfrique, getNationaleLabel } from "@/lib/pmu-api";
+import { resolveAfrique } from "@/lib/pmu-api";
 import { fetchCotesPmu, favoriPmu, type FavoriPmu } from "@/lib/pmu-cotes";
 import { niveauConfiance } from "@/lib/pronostics/confiance";
 import { canAccess, plusHautAccessible } from "@/lib/auth/access";
@@ -68,6 +68,13 @@ function isCourseTerminee(heureDepart: string | undefined, nowMins: number): boo
   return nowMins - (h * 60 + m) > 40;
 }
 
+/** True dès l'heure de départ (la course n'est plus jouable). */
+function estPartie(heureDepart: string | undefined, nowMins: number): boolean {
+  if (!heureDepart) return false;
+  const [h, m] = heureDepart.substring(0, 5).split(":").map(Number);
+  return nowMins >= h * 60 + m;
+}
+
 /**
  * @param personnalise lire la session pour déverrouiller les pronostics de
  *   l'abonné. `false` sur l'accueil visiteur mis en cache (B3) : la page en
@@ -111,7 +118,7 @@ export default async function PronosticsSection({
       selection_detail, plan_de_jeu, resultat,
       course:courses(
         id, libelle, heure_depart, numero_reunion, numero_course, date_course,
-        paris_disponibles, jouable_afrique, statut, arrivee_officielle, arrivee_rangs,
+        paris_disponibles, nationale, jouable_afrique, statut, arrivee_officielle, arrivee_rangs,
         hippodrome:hippodromes(nom, pays)
       )
     `)
@@ -190,7 +197,8 @@ export default async function PronosticsSection({
   // ── 4. Quinté+ couru : son arrivée officielle et un résumé remplacent la
   // carte d'avant-course jusqu'à minuit, heure de Paris (demande du 01/10/2026).
   // Course partie depuis plus de 40 min sans arrivée en base → « en attente »
-  // (la synchro des arrivées passe environ 1 h 15 après le départ).
+  // (la synchro des arrivées passe environ 1 h 15 après le départ). Sans
+  // pronostic publié dessus, dès le départ : « pas encore publié » serait faux.
   let carteApresCourse: React.ReactNode = null;
   if (quinte && aUneArrivee(quinte.arrivee_officielle)) {
     const [{ data: partantsQuinte }, { data: arriveeQuinte }] = await Promise.all([
@@ -212,7 +220,8 @@ export default async function PronosticsSection({
         />
       </QuinteVedetteCard>
     );
-  } else if (quinte && isCourseTerminee(quinte.heure_depart, nowMins)) {
+  } else if (quinte && (isCourseTerminee(quinte.heure_depart, nowMins)
+    || (!vedetteProno && estPartie(quinte.heure_depart, nowMins)))) {
     carteApresCourse = (
       <QuinteVedetteCard course={quinte} date={today} etat="attente">
         <p className="text-text-secondary text-sm mb-4">
@@ -331,6 +340,9 @@ export default async function PronosticsSection({
   // Normaliser la relation "course" qui peut être un objet ou un tableau (Supabase inference)
   const vCourse: any = Array.isArray(vedette?.course) ? vedette.course[0] : vedette?.course;
   const confVedette = niveauConfiance(vedette?.confiance);
+  // Un gratuit déjà parti reste dans la liste, mais on n'invite plus à le jouer.
+  const gratuitJouable = displayList.some((p: any) =>
+    !estReserve(p) && !estPartie((Array.isArray(p.course) ? p.course[0] : p.course)?.heure_depart, nowMins));
   const listWithoutVedette = displayList.filter((p: any) => p.id !== vedette?.id);
   // Plan de jeu en couleurs (base, value, associés…) d'un pronostic, pour
   // l'abonné qui y a accès. null sur l'accueil visiteur en cache, où
@@ -399,7 +411,7 @@ export default async function PronosticsSection({
             en dessous » dès qu'un gratuit existait. */}
         {!carteApresCourse && !vedette && quinte && !displayList.some(estReserve) && (
           <QuinteVedetteCard course={quinte} date={today}>
-            <ExpertPasEncorePublie abonne={estAbonne} gratuitEnDessous />
+            <ExpertPasEncorePublie abonne={estAbonne} gratuitEnDessous={gratuitJouable} />
           </QuinteVedetteCard>
         )}
         {!carteApresCourse && !vedette && quinte && displayList.some(estReserve) && (
@@ -440,7 +452,7 @@ export default async function PronosticsSection({
               <span className="text-xs px-2.5 py-1 rounded-full bg-bg-elevated border border-border text-text-secondary font-medium">
                 {quinte && vCourse?.id === quinte.id
                   ? LABEL_QUINTE
-                  : getNationaleLabel(vCourse?.paris_disponibles || []) || vedette.type_pari}
+                  : resolveAfrique(vCourse ?? {}).nationaleLabel || vedette.type_pari}
               </span>
             </div>
 
@@ -568,8 +580,9 @@ export default async function PronosticsSection({
             const complementP = complementDe(p);
             // Normaliser la relation course (Supabase peut retourner un tableau)
             const pCourse: any = Array.isArray(p.course) ? p.course[0] : p.course;
-            const paris    = pCourse?.paris_disponibles || [];
-            const natLabel = getNationaleLabel(paris);
+            // Numéro officiel LONACI d'abord : une Nationale 2 propose souvent
+            // aussi le Quinté local, et s'affichait « Nationale 1 ».
+            const natLabel = resolveAfrique(pCourse ?? {}).nationaleLabel;
 
             return (
               <div key={p.id} className="card-base p-5 sm:p-6 relative overflow-hidden">
@@ -697,7 +710,7 @@ export default async function PronosticsSection({
  * presque chaque jour (pronostics publiés 25-30 min avant le départ). Seul
  * constat toujours vrai ici : pas encore publié.
  *
- * `gratuitEnDessous` : un pronostic gratuit du jour est affiché sous la carte.
+ * `gratuitEnDessous` : un gratuit encore jouable est affiché sous la carte.
  * `abonne` : on ne propose pas de s'abonner à quelqu'un qui l'est déjà.
  */
 function ExpertPasEncorePublie({ abonne, gratuitEnDessous = false }: { abonne: boolean; gratuitEnDessous?: boolean }) {

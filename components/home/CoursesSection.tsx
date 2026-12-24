@@ -2,7 +2,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { Clock, MapPin, Users, ChevronRight, Calendar, Globe2 } from "lucide-react";
 import { createServiceClient } from "@/lib/supabase/server";
-import { isJouableAfrique, getNationaleLabel } from "@/lib/pmu-api";
+import { resolveAfrique } from "@/lib/pmu-api";
+import { estReserve } from "@/lib/pronostics/niveau";
 import { isCourseEligible, hasPariNational, isCourseVedette } from "@/lib/turf/course-eligibility";
 
 const CATEGORIE_COLORS: Record<string, string> = {
@@ -72,7 +73,7 @@ export default async function CoursesSection() {
     .from("courses")
     .select(`
       id, libelle, heure_depart, numero_reunion, numero_course,
-      categorie, distance_metres, nb_partants, statut, paris_disponibles,
+      categorie, distance_metres, nb_partants, statut, paris_disponibles, nationale, jouable_afrique,
       hippodrome:hippodromes(nom, pays),
       pronostics(id, niveau_acces, publie)
     `)
@@ -170,8 +171,10 @@ export default async function CoursesSection() {
           {courses.map((course: any, idx: number) => {
             const hipNom     = course.hippodrome?.nom || "Hippodrome";
             const pays       = course.hippodrome?.pays || "France";
-            const nationale  = getNationaleLabel(course.paris_disponibles || []);
-            const pronoPublie = (course.pronostics || []).find((p: any) => p.publie);
+            const nationale  = resolveAfrique(course).nationaleLabel;
+            // Un gratuit prime sur un payant de la même course : il est ouvert à tous.
+            const publies     = (course.pronostics || []).filter((p: any) => p.publie);
+            const pronoPublie = publies.find((p: any) => !estReserve(p)) ?? publies[0];
             const numero     = `R${course.numero_reunion}C${course.numero_course}`;
             const heure      = (course.heure_depart || "").substring(0, 5);
 

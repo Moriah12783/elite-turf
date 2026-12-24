@@ -23,7 +23,7 @@ import { shouldShowNotreSelectionPromo } from "@/lib/courses/notre-selection";
 import { NotreSelectionPromo } from "@/components/courses/NotreSelectionPromo";
 import { canAccess, plusHautAccessible } from "@/lib/auth/access";
 import { resolveUserSubscription } from "@/lib/auth/subscription";
-import { aPronosticReserve } from "@/lib/pronostics/niveau";
+import { aPronosticGratuit, aPronosticReserve } from "@/lib/pronostics/niveau";
 import { planRadarAbonne } from "@/lib/pronostics/plan-radar";
 import PlanRadarListe, { type ChevalAffiche } from "@/components/pronostics/PlanRadarListe";
 import { estExAequo, libelleRang, rangsEffectifs } from "@/lib/courses/rangs";
@@ -231,6 +231,7 @@ export default async function CourseDetailPage({ params }: PageProps) {
   // Seul un pronostic RÉSERVÉ verrouille le tableau des partants pour un
   // visiteur : un gratuit ne doit rien cacher.
   const pronosticReserve = aPronosticReserve(c.pronostics);
+  const gratuitSeul = !pronosticReserve && aPronosticGratuit(c.pronostics);
   // Partants, cotes et « Sélection stats » : lib/selection/preparer.ts, source unique avec la
   // photo prise avant le départ (cron photo-selection). Cotes factices (LONACI « 1,2 », masse
   // sans pari) écartées ; course qui part dans l'heure → cotes du moment (CSV PMU de
@@ -514,6 +515,7 @@ export default async function CourseDetailPage({ params }: PageProps) {
               isSubscribed={isSubscribed}
               statsEnrichies={statsEnrichies}
               hasPublishedPronostic={pronosticReserve}
+              gratuitSeul={gratuitSeul}
               notreSelection={notreSelection}
               selectionIndisponible={selectionIndisponible}
               hideNotreSelection={viewerHasAccessiblePremiumPronostic}

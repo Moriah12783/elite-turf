@@ -275,7 +275,7 @@ export default async function GeoLandingPage({ country }: Props) {
               Nos derniers pronostics
             </h2>
             <p className="text-text-secondary text-sm mb-6">
-              Aperçu des analyses publiées récemment — accès complet réservé aux abonnés.
+              Aperçu des analyses publiées récemment. Les pronostics Pro et Elite sont réservés aux abonnés.
             </p>
             <div className="space-y-3">
               {pronostics.map((p: any) => {

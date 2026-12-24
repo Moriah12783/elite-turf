@@ -133,7 +133,9 @@ export default async function PronosticDetailPage({ params }: PageProps) {
 
   const hasAccess = canAccess(p.niveau_acces, userSubscription);
   // CTA « S'abonner » réservé aux visiteurs GRATUIT — redondant pour un abonné.
-  const isSubscriber = userSubscription !== "GRATUIT";
+  // Formule ACTIVE : un compte EXPIRE voyait le consensus réservé aux abonnés et
+  // perdait le bouton « S'abonner ».
+  const isSubscriber = ["STARTER", "PRO", "ELITE"].includes(userSubscription);
   const conf = CONFIDENCE_CONFIG[p.confiance as keyof typeof CONFIDENCE_CONFIG];
   const resultatConf = RESULTAT_CONFIG[p.resultat as PronosticResult];
   const ResultatIcon = resultatConf.icon;

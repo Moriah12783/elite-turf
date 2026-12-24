@@ -4,6 +4,7 @@ import Image from "next/image";
 import { Clock, Tag, ArrowRight, Star, BookOpen, Zap, TrendingUp, Trophy, ChevronRight } from "lucide-react";
 import { BLOG_ARTICLES } from "@/lib/blog-data";
 import { createServiceClient } from "@/lib/supabase/server";
+import { todayParis } from "@/lib/seo/dates";
 import PageHero from "@/components/layout/PageHero";
 import { currentWeekISO, currentMonth as currentMonthFn } from "@/lib/blog-auto/dates";
 
@@ -91,18 +92,20 @@ export default async function BlogPage({ searchParams }: PageProps) {
   // 3 derniers pour sidebar
   const derniersArticles = articlesSorted.slice(1, 4);
 
-  // Derniers pronostics gratuits pour la sidebar
+  // Pronostic gratuit du jour pour la sidebar. Avant le 24/12/2026 : les 3
+  // derniers, sans date, donc des courses de juin présentées comme actuelles.
   let pronosticsGratuits: { id: string; analyse_courte: string; type_pari: string; course: { libelle?: string } | null }[] = [];
   try {
     const supabase = createServiceClient();
     const { data } = await supabase
       .from("pronostics")
-      .select("id, analyse_courte, type_pari, course:course_id(libelle)")
+      .select("id, analyse_courte, type_pari, course:courses!inner(libelle, date_course)")
       .eq("publie", true)
       .eq("niveau_acces", "GRATUIT")
+      .eq("course.date_course", todayParis())
       .order("date_publication", { ascending: false })
       .limit(3);
-    pronosticsGratuits = (data as typeof pronosticsGratuits) || [];
+    pronosticsGratuits = (data as unknown as typeof pronosticsGratuits) || [];
   } catch { /* pas de données encore */ }
 
   const breadcrumbJsonLd = {

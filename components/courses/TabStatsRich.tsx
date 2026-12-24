@@ -30,6 +30,8 @@ import { MIN_COURSES_FIABLES } from "@/lib/courses/stats-types";
 interface Props {
   stats:               CourseStatsEnrichies;
   hasPublishedPronostic: boolean;
+  /** Seul un pronostic gratuit est paru sur la course. */
+  gratuitSeul?:        boolean;
   isSubscribed:        boolean;
   courseStatut:        string;
 }
@@ -409,8 +411,9 @@ function SectionFormeMusique({ items }: { items: PartantEnrichi[] }) {
 
 // ── Section F : CTA subtil conversion ────────────────────────────────────
 
-function CtaConversion({ hasPronostic, isSubscribed, courseStatut }: {
+function CtaConversion({ hasPronostic, gratuitSeul, isSubscribed, courseStatut }: {
   hasPronostic: boolean;
+  gratuitSeul: boolean;
   isSubscribed: boolean;
   courseStatut: string;
 }) {
@@ -441,6 +444,9 @@ function CtaConversion({ hasPronostic, isSubscribed, courseStatut }: {
     );
   }
 
+  // Un gratuit est déjà affiché : rien ne garantit un pronostic expert en plus.
+  if (gratuitSeul) return null;
+
   return (
     <div className="p-4">
       <div className="rounded-xl bg-bg-elevated/60 border border-border/50 px-4 py-3 text-center">
@@ -455,7 +461,7 @@ function CtaConversion({ hasPronostic, isSubscribed, courseStatut }: {
 // ── Composant principal ───────────────────────────────────────────────────
 
 export default function TabStatsRich({
-  stats, hasPublishedPronostic, isSubscribed, courseStatut,
+  stats, hasPublishedPronostic, gratuitSeul = false, isSubscribed, courseStatut,
 }: Props) {
   if (stats.partants.length === 0) return <EmptyState />;
 
@@ -513,6 +519,7 @@ export default function TabStatsRich({
       {/* CTA conversion */}
       <CtaConversion
         hasPronostic={hasPublishedPronostic}
+        gratuitSeul={gratuitSeul}
         isSubscribed={isSubscribed}
         courseStatut={courseStatut}
       />
