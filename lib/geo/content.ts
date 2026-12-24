@@ -36,20 +36,23 @@ export const GEO_INTRO: Record<string, string> = {
   RE: "À La Réunion (974), département français, les turfistes jouent directement via le PMU France. De Saint-Denis à Saint-Pierre, les courses du jour sont suivies avec passion. Elite Turf publie chaque jour ses pronostics experts — Quinté+, Tiercé, Quarté+ — pour les parieurs réunionnais.",
 };
 
-/** Meta description UNIQUE par pays (exact-match géo + CTA pour le CTR). */
+/**
+ * Meta description UNIQUE par pays (exact-match géo + CTA pour le CTR).
+ * Avant le 24/12/2026 : « essai gratuit », alors qu'aucune formule n'a d'essai.
+ */
 export const GEO_META_DESC: Record<string, string> = {
-  CI: "Pronostic PMU Côte d'Ivoire : Quinté+, Tiercé, Quarté+ analysés chaque jour par nos experts. Courses France + LONACI. Résultats publics, essai gratuit.",
-  SN: "Pronostic PMU Sénégal : Quinté+, Tiercé, Quarté+ décryptés chaque jour par nos experts. Courses jouables via LONASE. Analyses transparentes, essai gratuit.",
-  CM: "Pronostic PMU Cameroun : analyses expertes Quinté+, Tiercé, Quarté+ chaque jour. Courses France pour les parieurs du PMUC. Résultats publics, essai gratuit.",
-  MA: "Pronostic PMU Maroc : Quinté+, Tiercé et courses SOREC analysés chaque jour. Pour les turfistes du Royaume (MDJS). Méthode transparente, essai gratuit.",
-  ML: "Pronostic PMU Mali : Quinté+, Tiercé, Quarté+ analysés chaque jour par nos experts. Courses France pour les turfistes maliens. Résultats publics, essai gratuit.",
-  BF: "Pronostic PMU Burkina Faso : Quinté+, Tiercé, Quarté+ chaque jour. Courses France pour les parieurs PMU'B / LONAB. Analyses claires, essai gratuit.",
-  TD: "Pronostic PMU Tchad : Quinté+, Tiercé, Quarté+ analysés chaque jour. Courses France pour les turfistes tchadiens. Méthode transparente, essai gratuit.",
-  GA: "Pronostic PMU Gabon : Quinté+, Tiercé, Quarté+ décryptés chaque jour par nos experts. Courses France pour les parieurs gabonais. Essai gratuit.",
-  TG: "Pronostic PMU Togo : Quinté+, Tiercé, Quarté+ chaque jour. Courses France pour les turfistes togolais (LONATO). Analyses transparentes, essai gratuit.",
-  CG: "Pronostic PMU Congo : Quinté+, Tiercé, Quarté+ analysés chaque jour. Courses France pour les parieurs de Brazzaville et Pointe-Noire. Essai gratuit.",
-  MG: "Pronostic PMU Madagascar : Quinté+, Tiercé, Quarté+ chaque jour par nos experts. Courses France pour les turfistes malgaches. Résultats publics, essai gratuit.",
-  RE: "Pronostic PMU Réunion (974) : Quinté+, Tiercé, Quarté+ chaque jour. Jouez via le PMU France. Analyses expertes et transparentes, essai gratuit.",
+  CI: "Pronostic PMU Côte d'Ivoire : Quinté+, Tiercé, Quarté+ analysés chaque jour par nos experts. Courses France + LONACI. Résultats publics, compte gratuit.",
+  SN: "Pronostic PMU Sénégal : Quinté+, Tiercé, Quarté+ décryptés chaque jour par nos experts. Courses jouables via LONASE. Analyses transparentes, compte gratuit.",
+  CM: "Pronostic PMU Cameroun : analyses expertes Quinté+, Tiercé, Quarté+ chaque jour. Courses France pour les parieurs du PMUC. Résultats publics, compte gratuit.",
+  MA: "Pronostic PMU Maroc : Quinté+, Tiercé et courses SOREC analysés chaque jour. Pour les turfistes du Royaume (MDJS). Méthode transparente, compte gratuit.",
+  ML: "Pronostic PMU Mali : Quinté+, Tiercé, Quarté+ analysés chaque jour par nos experts. Courses France pour les turfistes maliens. Résultats publics, compte gratuit.",
+  BF: "Pronostic PMU Burkina Faso : Quinté+, Tiercé, Quarté+ chaque jour. Courses France pour les parieurs PMU'B / LONAB. Analyses claires, compte gratuit.",
+  TD: "Pronostic PMU Tchad : Quinté+, Tiercé, Quarté+ analysés chaque jour. Courses France pour les turfistes tchadiens. Méthode transparente, compte gratuit.",
+  GA: "Pronostic PMU Gabon : Quinté+, Tiercé, Quarté+ décryptés chaque jour par nos experts. Courses France pour les parieurs gabonais. Compte gratuit.",
+  TG: "Pronostic PMU Togo : Quinté+, Tiercé, Quarté+ chaque jour. Courses France pour les turfistes togolais (LONATO). Analyses transparentes, compte gratuit.",
+  CG: "Pronostic PMU Congo : Quinté+, Tiercé, Quarté+ analysés chaque jour. Courses France pour les parieurs de Brazzaville et Pointe-Noire. Compte gratuit.",
+  MG: "Pronostic PMU Madagascar : Quinté+, Tiercé, Quarté+ chaque jour par nos experts. Courses France pour les turfistes malgaches. Résultats publics, compte gratuit.",
+  RE: "Pronostic PMU Réunion (974) : Quinté+, Tiercé, Quarté+ chaque jour. Jouez via le PMU France. Analyses expertes et transparentes, compte gratuit.",
 };
 
 /** Nom du pays avec son article correct après « depuis / au » (grammaire FR). */
