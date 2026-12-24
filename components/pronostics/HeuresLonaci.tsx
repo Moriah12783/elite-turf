@@ -4,14 +4,20 @@ import { useEffect, useState } from "react";
 import { etatLonaci, LONACI_EN_LIGNE_MIN, LONACI_KIOSQUE_MIN, type LimitesLonaci } from "@/lib/turf/lonaci-fermeture";
 
 /**
+ * Écart serveur − téléphone, commun à tous les affichages de la page. On garde le
+ * plus grand : une page reprise du cache de navigation porte une heure serveur
+ * périmée, donc un écart trop petit. Écrit seulement dans le navigateur.
+ */
+let decalageMs = -Infinity;
+
+/**
  * Heures limites pour jouer à la LONACI, avec leur état du moment.
  *
  * Les heures viennent du serveur (props). Seul l'état (ouvert, fermé) suit
  * le temps qui passe : une page ouverte à 12:00 ne doit plus dire « ouvert » à
  * 12:26. Le premier rendu utilise l'heure du serveur, identique des deux côtés ;
- * ensuite on garde la plus tardive entre l'horloge du téléphone et l'heure du
- * serveur + temps écoulé (un téléphone en retard n'annonce pas des paris fermés
- * comme ouverts).
+ * ensuite l'horloge du téléphone, corrigée de son écart avec le serveur : un
+ * téléphone mal réglé n'annonce ni des paris fermés comme ouverts, ni l'inverse.
  *
  * Kiosque : le délai de 30 min n'est pas officiel (lib/turf/lonaci-fermeture.ts).
  * Passé cette heure, on écrit « sans doute fermé », jamais « fermé ».
@@ -29,8 +35,8 @@ export default function HeuresLonaci({
   const [maintenant, setMaintenant] = useState(maintenantMs);
 
   useEffect(() => {
-    const debut = Date.now();
-    const maj = () => setMaintenant(Math.max(Date.now(), maintenantMs + (Date.now() - debut)));
+    decalageMs = Math.max(decalageMs, maintenantMs - Date.now());
+    const maj = () => setMaintenant(Date.now() + decalageMs);
     maj();
     const id = setInterval(maj, 15000);
     return () => clearInterval(id);
