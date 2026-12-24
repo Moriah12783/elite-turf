@@ -14,6 +14,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { PLAN_CONFIG } from "@/types";
 import { recurringFromDuree } from "@/lib/stripe/renewal";
 import { formuleAutorisee } from "@/lib/plans/formule-test";
+import { controlerAchat } from "@/lib/abonnements/acces-paiement";
 
 const APP_URL = (process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://www.elite-turf.fr");
 
@@ -40,11 +41,8 @@ export async function POST(req: NextRequest) {
     const subscriptionMode = autoRenew === true && plan.nom !== "Test";
 
     const supabase = createServiceClient();
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("nom_complet")
-      .eq("id", userId)
-      .single();
+    const refus = await controlerAchat(supabase, userId, plan);
+    if (refus) return NextResponse.json({ error: refus.error }, { status: refus.status });
 
     const transactionId = `ET-STRIPE-${crypto.randomUUID().replace(/-/g, "").substring(0, 12).toUpperCase()}`;
 

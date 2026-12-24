@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { PLAN_CONFIG } from "@/types";
+import { reconductionsEnCours } from "@/lib/abonnements/acces-paiement";
 import { resolvePlanUuid } from "@/lib/plans/resolve";
 import { paysMobileMoney } from "@/lib/paiement/mobile-money";
 import {
@@ -141,23 +142,15 @@ export async function POST(req: NextRequest) {
   const profil = profils[0];
 
   // ── Renouvellement automatique par carte en cours → refus ────────────────
-  // Stripe prélèverait à l'échéance et écraserait formule et date
-  // (lib/stripe/activate.ts), et l'abonné ne pourrait plus l'annuler.
-  const { data: aboCarte, error: errCarte } = await admin
-    .from("abonnements")
-    .select("id")
-    .eq("user_id", profil.id)
-    .eq("statut", "ACTIF")
-    .eq("auto_renouvellement", true)
-    .not("stripe_subscription_id", "is", null)
-    .limit(1);
+  // Il paierait deux fois : ici, puis par carte à l'échéance.
+  const { lignes: aboCarte, error: errCarte } = await reconductionsEnCours(admin, profil.id);
   if (errCarte) {
     return NextResponse.json(
       { error: `Vérification du renouvellement par carte impossible (${errCarte.message}) : rien n'a été modifié.` },
       { status: 500 },
     );
   }
-  if (aboCarte && aboCarte.length > 0) {
+  if (aboCarte.length > 0) {
     return NextResponse.json(
       {
         error:
@@ -301,10 +294,8 @@ export async function POST(req: NextRequest) {
   }
 
   // ── 2. La ligne `abonnements` ────────────────────────────────────────────
-  // Les anciennes lignes ACTIF passent EXPIRE AVANT l'insertion : si l'insertion
-  // échouait, aucune ancienne ligne ne ferait expirer le profil trop tôt (le
-  // cron expire-abonnements remet le profil à EXPIRE quand il ne reste plus de
-  // ligne ACTIF ; sans ligne, l'accès reste réglé par la date du profil).
+  // Les anciennes lignes ACTIF passent EXPIRE AVANT l'insertion. L'accès, lui, est
+  // réglé par la date du profil (cron expire-abonnements), pas par ces lignes.
   // Formule PAYÉE (le rappel d'expiration cite ce qui a été payé) ; date_fin =
   // dernier jour d'accès (le cron coupe à 01h UTC le lendemain).
   const { error: errCloture } = await admin

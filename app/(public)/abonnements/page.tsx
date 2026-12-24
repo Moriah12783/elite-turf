@@ -5,6 +5,10 @@ import {
   MessageCircle, ArrowRight, Gift, Users, Flame, BellRing
 } from "lucide-react";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { effectiveSubscription } from "@/lib/auth/subscription";
+import { reconductionsEnCours } from "@/lib/abonnements/acces-paiement";
+import { refusAchat } from "@/lib/paiement/reabonnement";
+import { dateLongue, estActif } from "@/lib/paiement/activation-mobile-money";
 import { PLAN_CONFIG } from "@/types";
 import { PLAN_DE_JEU_ELITE } from "@/lib/pricing";
 import PaiementButton from "@/components/abonnements/PaiementButton";
@@ -156,16 +160,20 @@ export default async function AbonnementsPage({
   const { data: { user } } = await supabase.auth.getUser();
 
   let currentPlan: string | null = null;
+  let expiration: string | null = null;
+  let reconduction = false;
   let isAdmin = false;
   if (user) {
     const serviceClient = createServiceClient();
     const { data: profile } = await serviceClient
       .from("profiles")
-      .select("statut_abonnement, role")
+      .select("statut_abonnement, date_expiration_abonnement, role")
       .eq("id", user.id)
       .single();
-    currentPlan = profile?.statut_abonnement || null;
+    expiration = profile?.date_expiration_abonnement ?? null;
+    currentPlan = profile ? effectiveSubscription(profile.statut_abonnement, expiration) : null;
     isAdmin = profile?.role === "ADMIN";
+    reconduction = (await reconductionsEnCours(serviceClient, user.id)).lignes.some((l) => l.statut === "ACTIF");
   }
 
   // Offre de lancement : le pack Starter souscrit dans la fenêtre donne l'accès
@@ -432,6 +440,8 @@ export default async function AbonnementsPage({
                 (plan.nom === "Starter" && currentPlan === "STARTER") ||
                 (plan.nom === "Pro"     && currentPlan === "PRO")     ||
                 (plan.nom === "Elite"   && currentPlan === "ELITE");
+              const acces = { statut: currentPlan, expiration };
+              const refus = refusAchat(acces, reconduction, plan, new Date());
 
               return (
                 <div
@@ -546,10 +556,13 @@ export default async function AbonnementsPage({
                     </ul>
                   )}
 
-                  {isCurrentPlan ? (
-                    <div className="w-full py-3 rounded-xl text-center text-sm font-semibold bg-status-win/10 text-status-win border border-status-win/20">
-                      ✓ Plan actuel
+                  {isCurrentPlan && (
+                    <div className="w-full mb-3 py-3 rounded-xl text-center text-sm font-semibold bg-status-win/10 text-status-win border border-status-win/20">
+                      ✓ Plan actuel{expiration && ` jusqu'au ${dateLongue(expiration)}`}
                     </div>
+                  )}
+                  {refus ? (
+                    <p className="text-center text-xs text-text-muted">{refus}</p>
                   ) : (
                     <>
                       <PaiementButton
@@ -557,7 +570,11 @@ export default async function AbonnementsPage({
                         userId={user?.id}
                         userEmail={user?.email}
                         variant={styles.btn}
+                        libelle={isCurrentPlan ? "Renouveler ce pack" : undefined}
                       />
+                      {FORMULES_A_CASES[plan.id] && estActif(acces, new Date()) && (
+                        <p className="mt-2 text-center text-xs text-text-muted">Vos jours restants s&apos;ajoutent.</p>
+                      )}
                       {FORMULES_A_CASES[plan.id] && (
                         <a
                           href="#mobile-money"

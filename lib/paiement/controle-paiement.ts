@@ -28,7 +28,10 @@ export function ecartMontantPaystack(
 /**
  * Somme encaissée mais refusée (montant ou devise). La relance « aucun montant
  * n'a été débité » serait fausse : ce paiement se complète ou se rembourse.
+ * Idem pour un renouvellement par carte en attente : il n'est enregistré qu'une
+ * fois prélevé.
  */
 export function encaisseMaisRefuse(tx: { statut?: string | null; metadata?: unknown }): boolean {
-  return tx.statut === "ECHEC" && (tx.metadata as { paystack_status?: string } | null)?.paystack_status === "success";
+  const m = tx.metadata as { paystack_status?: string; renouvellement?: boolean } | null;
+  return (tx.statut === "ECHEC" && m?.paystack_status === "success") || (tx.statut === "EN_ATTENTE" && !!m?.renouvellement);
 }

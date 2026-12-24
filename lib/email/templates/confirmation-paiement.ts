@@ -8,8 +8,13 @@ interface ConfirmationPaiementData {
   planNom: string;
   montantEur: number;
   dateDebut: string;
-  dateFin: string;
+  /** null = accès sans date de fin. */
+  dateFin: string | null;
   statutAbonnement: "STARTER" | "PRO" | "ELITE";
+  /** Renouvellement automatique par carte : montant, rythme et date du prochain prélèvement. */
+  reconduction?: { montantEur: number; jours: number; prochain: string };
+  /** Paiement ajouté à un accès déjà ouvert par un autre pack : remplace la phrase sur le renouvellement. */
+  note?: string;
 }
 
 export function templateConfirmationPaiement(data: ConfirmationPaiementData): {
@@ -23,6 +28,16 @@ export function templateConfirmationPaiement(data: ConfirmationPaiementData): {
     new Date(iso).toLocaleDateString("fr-FR", {
       day: "numeric", month: "long", year: "numeric",
     });
+
+  const euros = (n: number) => `${n.toFixed(2).replace(".", ",")} €`;
+  const r = data.reconduction;
+  const renouvellement = r
+    ? `Votre abonnement se renouvelle automatiquement : ${euros(r.montantEur)} tous les ${r.jours} jours, prochain prélèvement le ${fmtDate(r.prochain)}.<br/>
+      Vous pouvez l'arrêter à tout moment, sans frais, depuis <a href="${appUrl}/espace-membre" style="color:#C9A84C;">votre espace membre</a>.`
+    : data.note ??
+      (data.dateFin
+        ? "Votre abonnement se renouvelle manuellement — vous recevrez un rappel 3 jours avant expiration."
+        : "Votre accès n'a pas de date de fin : vous n'avez rien d'autre à payer.");
 
   const isElite = data.statutAbonnement === "ELITE";
   const badgeLabel = isElite ? "✦ Plan Elite — Accès Elite" : "✦ Plan " + data.planNom + " — Accès Pro";
@@ -66,9 +81,9 @@ export function templateConfirmationPaiement(data: ConfirmationPaiementData): {
             ["Abonné", data.nomComplet],
             ["Email", data.email],
             ["Plan souscrit", `Plan ${data.planNom}`],
-            ["Montant payé", `${data.montantEur.toFixed(2).replace(".", ",")} €`],
+            ["Montant payé", euros(data.montantEur)],
             ["Date de début", fmtDate(data.dateDebut)],
-            ["Accès jusqu'au", fmtDate(data.dateFin)],
+            ["Accès jusqu'au", data.dateFin ? fmtDate(data.dateFin) : "Sans date de fin"],
           ].map(([label, value]) => `
           <table width="100%" cellpadding="0" cellspacing="0" border="0"
                  style="border-bottom:1px solid #E5E7EB;">
@@ -110,7 +125,7 @@ export function templateConfirmationPaiement(data: ConfirmationPaiementData): {
     ${emailDivider}
 
     <p style="margin:0;color:#9CA3AF;font-size:12px;text-align:center;line-height:1.7;">
-      Votre abonnement se renouvelle manuellement — vous recevrez un rappel 3 jours avant expiration.<br/>
+      ${renouvellement}<br/>
       Pour toute question : <a href="mailto:contact@elite-turf.fr" style="color:#C9A84C;">contact@elite-turf.fr</a>
     </p>
   `;

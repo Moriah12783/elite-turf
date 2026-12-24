@@ -13,6 +13,7 @@ interface Props {
   userId?: string;
   userEmail?: string;
   variant?: "primary" | "secondary" | "elite";
+  libelle?: string;
 }
 
 type PaymentMethod = "paystack" | "stripe" | null;
@@ -23,7 +24,7 @@ const VARIANT_MAIN = {
   elite:     "w-full py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 bg-gradient-to-r from-purple-700 via-purple-600 to-purple-700 hover:from-purple-600 hover:via-purple-500 hover:to-purple-600 text-white transition-all shadow-[0_0_20px_rgba(168,85,247,0.25)]",
 };
 
-export default function PaiementButton({ plan, userId, userEmail, variant = "secondary" }: Props) {
+export default function PaiementButton({ plan, userId, userEmail, variant = "secondary", libelle = "Choisir ce pack" }: Props) {
   const [open, setOpen]       = useState(false);
   const [loading, setLoading] = useState<PaymentMethod>(null);
   const [error, setError]     = useState<string | null>(null);
@@ -160,7 +161,7 @@ export default function PaiementButton({ plan, userId, userEmail, variant = "sec
           </>
         ) : (
           <>
-            <span className="flex-1 text-left">Choisir ce pack</span>
+            <span className="flex-1 text-left">{libelle}</span>
             <ChevronDown className={`w-4 h-4 transition-transform ${open ? "rotate-180" : ""}`} />
           </>
         )}
@@ -249,8 +250,8 @@ export default function PaiementButton({ plan, userId, userEmail, variant = "sec
                   Renouvellement automatique
                 </span>
                 <span className="block text-text-muted text-xs mt-0.5">
-                  Par carte. Reconduit votre accès à l&apos;échéance — annulable à tout moment
-                  depuis votre espace membre.
+                  Par carte : {plan.prix_eur.toLocaleString("fr-FR")} € aujourd&apos;hui, puis tous les{" "}
+                  {plan.duree_jours} jours. Annulable à tout moment depuis votre espace membre.
                 </span>
               </span>
             </label>

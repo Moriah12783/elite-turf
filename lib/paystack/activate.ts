@@ -1,6 +1,6 @@
 import { createServiceClient } from "@/lib/supabase/server";
 import { PLAN_CONFIG } from "@/types";
-import { resolvePlanUuid } from "@/lib/plans/resolve";
+import { noteAjout, ouvrirAcces } from "@/lib/abonnements/acces-paiement";
 import { sendEmail } from "@/lib/email";
 import { templateConfirmationPaiement } from "@/lib/email/templates/confirmation-paiement";
 import { buildFailureMetadata } from "./failure-metadata";
@@ -165,12 +165,6 @@ export async function activateSubscriptionFromPaystack(
   }
 
   const userId: string = transaction.user_id;
-  const now = new Date();
-  const dateDebut = now.toISOString();
-  const dateFin = new Date(
-    now.getTime() + plan.duree_jours * 24 * 60 * 60 * 1000,
-  ).toISOString();
-
   const statutAbonnement: "STARTER" | "PRO" | "ELITE" = plan.acces_elite
     ? "ELITE"
     : plan.id === "starter"
@@ -179,82 +173,44 @@ export async function activateSubscriptionFromPaystack(
 
   const methode = mapPaystackChannelToMethode(payment.channel, payment.authorization?.bank);
 
-  // 1. ACTIVER L'ACCÈS D'ABORD (profil) — l'accès ne doit JAMAIS dépendre de la
-  //    création de la ligne d'audit `abonnements` (qui peut échouer, ex. plans de
-  //    test sans ligne en base). C'est la source de vérité du gating.
-  const { error: accesErr } = await supabase
-    .from("profiles")
-    .update({
-      statut_abonnement: statutAbonnement,
-      date_expiration_abonnement: dateFin,
-      plan_id: plan.id,
-      date_debut_abonnement: dateDebut,
-    })
-    .eq("id", userId);
-  // Transaction non réglée : le cron paystack-recovery (si EN_ATTENTE) ou la
-  // page de succès réessaie.
-  if (accesErr) return { ok: false, reason: `update profiles: ${accesErr.message}` };
+  // 1. Accès (jours restants ajoutés) et ligne `abonnements`. En échec, transaction
+  //    non réglée : le cron paystack-recovery (si EN_ATTENTE) ou la page de succès
+  //    réessaie.
+  const ouverture = await ouvrirAcces(supabase, {
+    tx: transaction, userId, paye: statutAbonnement, dureeJours: plan.duree_jours, planId: plan.id, plan,
+  });
+  if ("erreur" in ouverture) return { ok: false, reason: ouverture.erreur };
+  const { abonnementId, acces, plusRecent } = ouverture;
 
-  // 2. Ligne d'audit `abonnements` — BEST-EFFORT (FK UUID → plans résolue).
-  //    abonnements.plan_id est un UUID ; insérer l'id texte de PLAN_CONFIG ("elite",
-  //    "test-paystack"…) provoquait « invalid input syntax for type uuid » et
-  //    faisait échouer toute l'activation (cause racine de abonnements vide).
-  let abonnementId: string | null = null;
-  const planUuid = await resolvePlanUuid(plan);
-  if (planUuid) {
-    await supabase
-      .from("abonnements")
-      .update({ statut: "EXPIRE" })
-      .eq("user_id", userId)
-      .eq("statut", "ACTIF");
-
-    const { data: newAbonnement, error: abErr } = await supabase
-      .from("abonnements")
-      .insert({
-        user_id: userId,
-        plan_id: planUuid,
-        date_debut: dateDebut,
-        date_fin: dateFin,
-        statut: "ACTIF",
-        auto_renouvellement: false,
-      })
-      .select()
-      .single();
-
-    if (abErr) {
-      console.error(`[paystack/activate] Insert abonnement non bloquant échoué: ${abErr.message}`);
-    } else {
-      abonnementId = newAbonnement?.id ?? null;
-    }
-  } else {
-    console.warn(`[paystack/activate] Pas d'UUID plans pour "${plan.nom}" (plan de test ?) → audit abonnement sauté.`);
-  }
-
-  // 3. Marquer la transaction SUCCES + enrichir metadata Paystack.
+  // 2. Marquer la transaction SUCCES + enrichir metadata Paystack. Si le webhook et
+  //    la page de succès arrivent ensemble, seul celui qui la règle envoie l'e-mail.
   const enrichedMetadata = {
-    ...(transaction.metadata as Record<string, unknown> | null),
+    ...ouverture.metadata,
     paystack_channel:        payment.channel ?? null,
     paystack_authorization:  payment.authorization ?? null,
     paystack_paid_at:        payment.paid_at ?? null,
   };
 
-  const { error: marqueErr } = await supabase
+  const { data: reglee, error: marqueErr } = await supabase
     .from("transactions")
     .update({
       statut: "SUCCES",
       methode,
       abonnement_id: abonnementId,
-      date_transaction: payment.paid_at ?? now.toISOString(),
+      date_transaction: payment.paid_at ?? new Date().toISOString(),
       metadata: enrichedMetadata,
     })
-    .eq("reference_operateur", payment.reference);
+    .eq("id", transaction.id)
+    .neq("statut", "SUCCES")
+    .select("id");
   if (marqueErr) return { ok: false, reason: `transaction non marquée: ${marqueErr.message}` };
+  if (!reglee?.length) return { ok: true, alreadyActivated: true, abonnementId };
 
   console.log(
-    `[paystack/activate] Abonnement ${plan.nom} activé pour ${userId} jusqu'au ${dateFin} (channel=${payment.channel}, methode=${methode})`,
+    `[paystack/activate] Abonnement ${plan.nom} activé pour ${userId} jusqu'au ${acces.fin} (channel=${payment.channel}, methode=${methode})`,
   );
 
-  // 5. Email de confirmation (best-effort — pas bloquant)
+  // 3. Email de confirmation (best-effort — pas bloquant)
   try {
     const { data: userData } = await supabase.auth.admin.getUserById(userId);
     const userEmail = userData?.user?.email;
@@ -270,9 +226,10 @@ export async function activateSubscriptionFromPaystack(
         email: userEmail,
         planNom: plan.nom,
         montantEur: plan.prix_eur,
-        dateDebut,
-        dateFin,
-        statutAbonnement,
+        dateDebut: acces.debut,
+        dateFin: acces.fin,
+        statutAbonnement: acces.statut,
+        note: plusRecent && noteAjout(plusRecent),
       });
       await sendEmail({ to: userEmail, subject, html });
     }

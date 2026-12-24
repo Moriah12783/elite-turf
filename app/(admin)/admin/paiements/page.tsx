@@ -115,10 +115,8 @@ export default async function PaiementsPage({ searchParams }: Props) {
     erreur_controle:       "Contrôle du renouvellement par carte impossible : rien n'a été modifié, réessayez.",
     renouvellement_carte:  "Cet abonné a un renouvellement automatique par carte en cours : il doit d'abord l'annuler. Rien n'a été modifié.",
     acces_permanent:       "Ce compte a un accès payant sans date de fin (permanent) : la validation lui en donnerait une. Rien n'a été modifié.",
-    formule_absente_en_base: "Formule introuvable dans la table plans : rien n'a été modifié.",
     erreur_activation:     "Activation impossible : le paiement est resté en attente, vous pouvez réessayer.",
     retrogradation:        "Cet abonné a encore une formule supérieure active : « Valider » ne le fait pas passer à une formule inférieure. Utilisez « Activer un paiement Orange Money / Wave » dans Gérer les membres, qui affiche un aperçu. Rien n'a été modifié.",
-    incoherence_activation: "⚠ À CORRIGER À LA MAIN : le paiement est marqué « Validé » mais l'abonné n'a PAS été activé (l'activation puis le retour en attente ont échoué). Activez-le avec « Activer » dans Gérer les membres.",
   };
 
   return (
@@ -158,11 +156,6 @@ export default async function PaiementsPage({ searchParams }: Props) {
             {searchParams.abonnement === "echec" && (
               <p className="text-status-partial text-xs mt-1">
                 ⚠ Ligne d&apos;abonnement non enregistrée : l&apos;accès reste réglé par la date du profil, mais le rappel d&apos;échéance ne partira pas.
-              </p>
-            )}
-            {searchParams.abonnement === "echec_risque" && (
-              <p className="text-status-loss text-xs mt-1">
-                ⚠ L&apos;ancienne ligne d&apos;abonnement est restée active : le cron d&apos;expiration pourrait couper l&apos;accès à son ancienne date de fin. À corriger à la main.
               </p>
             )}
           </div>
@@ -229,7 +222,7 @@ export default async function PaiementsPage({ searchParams }: Props) {
               </thead>
               <tbody className="divide-y divide-border/40">
                 {txList.map((tx: any) => {
-                  const isAbandon = tx.statut === "EN_ATTENTE" && isCardTx(tx);
+                  const isAbandon = tx.statut === "EN_ATTENTE" && isCardTx(tx) && !encaisseMaisRefuse(tx);
                   const cfg  = isAbandon
                     ? ABANDONNE_CONFIG
                     : (STATUT_CONFIG[tx.statut as keyof typeof STATUT_CONFIG] || STATUT_CONFIG.EN_ATTENTE);

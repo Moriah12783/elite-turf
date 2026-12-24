@@ -95,19 +95,20 @@ export async function POST(req: NextRequest) {
   }
 
   // ── customer.subscription.deleted → fin de la reconduction ──
-  // L'abonnement Stripe est terminé (annulation arrivée à échéance, ou stoppé).
+  // L'abonnement Stripe est terminé (arrêté par le membre, remplacé par un autre
+  // achat, ou carte définitivement refusée).
   // On coupe juste l'auto-renouvellement en base ; l'accès déjà payé reste
   // valable jusqu'à date_fin (aucune coupure brutale).
   if (event.type === "customer.subscription.deleted") {
     const sub = event.data.object as Stripe.Subscription;
-    try {
-      const supabase = createServiceClient();
-      await supabase
-        .from("abonnements")
-        .update({ auto_renouvellement: false })
-        .eq("stripe_subscription_id", sub.id);
-    } catch {
-      /* ignore */
+    const { error } = await createServiceClient()
+      .from("abonnements")
+      .update({ auto_renouvellement: false })
+      .eq("stripe_subscription_id", sub.id);
+    if (error) {
+      // 500 : Stripe renverra l'événement. Sinon le membre passerait pour encore prélevé.
+      console.error("[Stripe webhook] Fin de reconduction non enregistrée:", error.message);
+      return NextResponse.json({ error: "Erreur fin de reconduction" }, { status: 500 });
     }
   }
 

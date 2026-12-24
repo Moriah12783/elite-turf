@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
 import { PLAN_CONFIG } from "@/types";
 import { formuleAutorisee } from "@/lib/plans/formule-test";
+import { controlerAchat } from "@/lib/abonnements/acces-paiement";
 import { markPaystackTransactionFailed } from "@/lib/paystack/activate";
 
 const PAYSTACK_API = "https://api.paystack.co/transaction/initialize";
@@ -26,6 +27,9 @@ export async function POST(req: NextRequest) {
     }
 
     const supabase = createServiceClient();
+    const refus = await controlerAchat(supabase, userId, plan);
+    if (refus) return NextResponse.json({ error: refus.error }, { status: refus.status });
+
     const { data: profile } = await supabase
       .from("profiles")
       .select("nom_complet")
