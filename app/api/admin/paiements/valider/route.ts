@@ -10,6 +10,8 @@ import {
   estPaiementCarte,
 } from "@/lib/paiement/activation-mobile-money";
 import { envoyerConfirmationAbonnement } from "@/lib/abonnements/confirmation";
+import { fetchPaystackTransaction } from "@/lib/paystack/activate";
+import { ecartMontantPaystack } from "@/lib/paiement/controle-paiement";
 
 const APP_URL = (process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://www.elite-turf.fr");
 
@@ -35,6 +37,7 @@ const erreur = (code: string) => redirect(`/admin/paiements?error=${code}`);
  *   - mêmes règles que le bouton « Activer » (lib/paiement/activation-mobile-money.ts) :
  *     abonné encore actif → jours ajoutés après sa date de fin ; refus si
  *     paiement par carte, renouvellement par carte en cours, accès permanent ;
+ *   - référence Paystack (ET-PS-) → refus si Paystack ne confirme pas la somme ;
  *   - la transaction est RÉSERVÉE (EN_ATTENTE → SUCCES, mise à jour
  *     conditionnelle) avant l'activation : un double clic ne valide pas deux
  *     fois. Si l'activation du profil échoue, elle repasse EN_ATTENTE et
@@ -58,7 +61,7 @@ export async function POST(req: NextRequest) {
 
   const { data: tx, error: txErr } = await admin
     .from("transactions")
-    .select("id, user_id, statut, methode, reference_operateur, metadata")
+    .select("id, user_id, statut, methode, montant_fcfa, reference_operateur, metadata")
     .eq("id", txId)
     .single();
   if (txErr || !tx) {
@@ -68,6 +71,12 @@ export async function POST(req: NextRequest) {
   if (tx.statut === "SUCCES") return erreur("deja_valide");
   if (tx.statut !== "EN_ATTENTE") return erreur("statut_invalide");
   if (estPaiementCarte(tx)) return erreur("paiement_carte");
+  if (tx.reference_operateur?.startsWith("ET-PS-")) {
+    const paiement = await fetchPaystackTransaction(tx.reference_operateur);
+    if (paiement?.status !== "success" || ecartMontantPaystack(paiement, tx.montant_fcfa)) {
+      return erreur("paystack_non_confirme");
+    }
+  }
 
   const formule = formuleDeTransaction(tx.metadata);
   const plan = formule ? PLAN_CONFIG.find((p) => p.id === formule) : undefined;

@@ -3,6 +3,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { PLAN_CONFIG } from "@/types";
 import { resolvePlanUuid } from "@/lib/plans/resolve";
 import { extractSubscriptionId, renewalTxRef } from "@/lib/stripe/renewal";
+import { transactionDejaTraitee } from "@/lib/paiement/controle-paiement";
 import { sendEmailDetailed } from "@/lib/email";
 import { journaliserEmail, TYPES_JOURNAL } from "@/lib/email/journal";
 import { templateConfirmationPaiement } from "@/lib/email/templates/confirmation-paiement";
@@ -29,7 +30,9 @@ function getSubscriptionStatus(planNom: string): "STARTER" | "PRO" | "ELITE" {
  *  - ACCÈS d'abord : on met à jour `profiles` (source de vérité du gating) avant
  *    toute autre opération ; l'accès ne dépend jamais de la ligne d'audit.
  *  - `abonnements` (FK UUID → plans) en best-effort, avec UUID résolu.
- *  - Idempotent : si la transaction liée est déjà SUCCES, on ne refait rien.
+ *  - Idempotent : si la transaction liée est réglée ou remboursée, on ne refait
+ *    rien. Sans transaction, pas d'accès : le checkout l'enregistre AVANT
+ *    d'ouvrir la page Stripe.
  *  - On n'écrase PAS `reference_operateur` (référence stable ET-STRIPE-…).
  */
 export async function activateSubscriptionFromStripeSession(
@@ -56,19 +59,25 @@ export async function activateSubscriptionFromStripeSession(
     return { ok: false, reason: "Métadonnées manquantes (user_id/plan_id)" };
   }
 
+  if (session.payment_status !== "paid") {
+    return { ok: false, reason: `payment_status=${session.payment_status}` };
+  }
+
   const supabase = createServiceClient();
   const plan = PLAN_CONFIG.find((p) => p.id === planId);
 
-  // Idempotence : transaction déjà marquée SUCCES → ne pas réactiver.
-  if (txId) {
-    const { data: tx } = await supabase
-      .from("transactions")
-      .select("statut")
-      .eq("reference_operateur", txId)
-      .maybeSingle();
-    if (tx?.statut === "SUCCES") {
-      return { ok: true, alreadyActivated: true };
-    }
+  // Idempotence : un paiement déjà traité (ou remboursé) n'ouvre plus d'accès.
+  // Lecture en échec → on n'active pas à l'aveugle : Stripe renvoie le webhook.
+  const { data: tx, error: txErr } = await supabase
+    .from("transactions")
+    .select("statut")
+    .eq("reference_operateur", txId ?? "")
+    .maybeSingle();
+  if (txErr || !tx) {
+    return { ok: false, reason: `transaction ${txId} (session ${session.id}): ${txErr?.message ?? "introuvable"}` };
+  }
+  if (transactionDejaTraitee(tx.statut)) {
+    return { ok: true, alreadyActivated: true };
   }
 
   const now = new Date();
@@ -121,21 +130,21 @@ export async function activateSubscriptionFromStripeSession(
     }
   }
 
-  // 3. Transaction SUCCES (sans écraser reference_operateur).
-  if (txId) {
-    await supabase
-      .from("transactions")
-      .update({
-        statut: "SUCCES",
-        abonnement_id: abonnementId,
-        metadata: {
-          provider: "stripe",
-          stripe_session: session.id,
-          stripe_payment_intent: (session.payment_intent as string) ?? null,
-        },
-      })
-      .eq("reference_operateur", txId);
-  }
+  // 3. Transaction SUCCES (sans écraser reference_operateur). En échec, on le dit :
+  //    laissée EN_ATTENTE, elle rouvrirait un accès entier à chaque visite.
+  const { error: marqueErr } = await supabase
+    .from("transactions")
+    .update({
+      statut: "SUCCES",
+      abonnement_id: abonnementId,
+      metadata: {
+        provider: "stripe",
+        stripe_session: session.id,
+        stripe_payment_intent: (session.payment_intent as string) ?? null,
+      },
+    })
+    .eq("reference_operateur", txId);
+  if (marqueErr) return { ok: false, reason: `transaction ${txId} non marquée: ${marqueErr.message}` };
 
   // 4. Email de confirmation (best-effort).
   try {
@@ -225,13 +234,14 @@ export async function activateRenewalFromInvoice(
   const supabase = createServiceClient();
   const txRef = renewalTxRef(invoice.id ?? subId);
 
-  // Idempotence : cette facture est déjà comptabilisée → ne rien refaire.
-  const { data: existing } = await supabase
+  // Idempotence : facture déjà comptabilisée (ou remboursée) → ne rien refaire.
+  const { data: existing, error: existingErr } = await supabase
     .from("transactions")
     .select("statut")
     .eq("reference_operateur", txRef)
     .maybeSingle();
-  if (existing?.statut === "SUCCES") return { ok: true, alreadyActivated: true };
+  if (existingErr) return { ok: false, reason: `lecture transaction: ${existingErr.message}` };
+  if (transactionDejaTraitee(existing?.statut)) return { ok: true, alreadyActivated: true };
 
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key || !key.startsWith("sk_")) return { ok: false, reason: "Stripe non configuré" };
@@ -283,7 +293,7 @@ export async function activateRenewalFromInvoice(
   const abonnementId = ab?.id ?? null;
 
   // 3. Ligne d'audit du renouvellement (transaction SUCCES, référence idempotente).
-  await supabase.from("transactions").insert({
+  const { error: ligneErr } = await supabase.from("transactions").insert({
     user_id: userId,
     abonnement_id: abonnementId,
     montant_fcfa: plan?.prix_fcfa ?? Math.round(((invoice.amount_paid || 0) / 100) * 655.957),
@@ -299,6 +309,7 @@ export async function activateRenewalFromInvoice(
       stripe_subscription: subId,
     },
   });
+  if (ligneErr) return { ok: false, reason: `transaction ${txRef} non enregistrée: ${ligneErr.message}` };
 
   // 4. E-mail de confirmation de renouvellement (best-effort).
   try {

@@ -46,8 +46,9 @@ export async function POST(req: NextRequest) {
   const eventType = event?.event ?? "unknown";
   const data = event?.data ?? null;
   // event_id : on utilise la reference Paystack (unique par transaction)
-  // Fallback timestamp+random si pas de reference (ex : signature KO)
-  const eventId = data?.reference ?? `unknown-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  // Fallback timestamp+random si pas de reference ou signature KO : sinon un
+  // envoi non signé ferait ignorer le vrai webhook, pris pour un doublon.
+  const eventId = (signatureOk && data?.reference) || `unknown-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
   const supabase = createServiceClient();
 

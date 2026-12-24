@@ -4,6 +4,7 @@ import { resolvePlanUuid } from "@/lib/plans/resolve";
 import { sendEmail } from "@/lib/email";
 import { templateConfirmationPaiement } from "@/lib/email/templates/confirmation-paiement";
 import { buildFailureMetadata } from "./failure-metadata";
+import { ecartMontantPaystack, transactionDejaTraitee } from "@/lib/paiement/controle-paiement";
 
 const PAYSTACK_API_BASE = "https://api.paystack.co";
 
@@ -117,8 +118,10 @@ export function mapPaystackChannelToMethode(
  * Active un abonnement à partir d'un paiement Paystack abouti.
  *
  * Logique extraite du webhook (cf app/api/paystack/webhook/route.ts) pour être
- * réutilisée par le cron de recovery polling. Idempotente : si l'abonnement est
- * déjà actif (transaction.statut === 'SUCCES'), retourne sans rien faire.
+ * réutilisée par le cron de recovery polling. Idempotente : si la transaction est
+ * déjà réglée ou remboursée, retourne sans rien faire. Le montant et la devise
+ * reçus doivent couvrir le prix enregistré à l'initiation : la référence d'une
+ * formule chère peut être payée 1 FCFA avec la clé publique du marchand.
  *
  * @returns { ok: true, alreadyActivated, abonnementId } ou { ok: false, reason }
  */
@@ -142,8 +145,8 @@ export async function activateSubscriptionFromPaystack(
     return { ok: false, reason: `Transaction introuvable pour reference ${payment.reference}` };
   }
 
-  // Idempotence : déjà activé
-  if (transaction.statut === "SUCCES") {
+  // Idempotence : déjà activé (ou remboursé depuis)
+  if (transactionDejaTraitee(transaction.statut)) {
     return { ok: true, alreadyActivated: true, abonnementId: transaction.abonnement_id ?? null };
   }
 
@@ -152,6 +155,13 @@ export async function activateSubscriptionFromPaystack(
 
   if (!plan) {
     return { ok: false, reason: `Plan introuvable: ${metadata?.plan_id}` };
+  }
+
+  const ecart = ecartMontantPaystack(payment, transaction.montant_fcfa);
+  if (ecart) {
+    // ECHEC + raison : visible dans /admin/paiements, et plus de bouton « Valider ».
+    await markPaystackTransactionFailed({ ...payment, gateway_response: ecart });
+    return { ok: false, reason: ecart };
   }
 
   const userId: string = transaction.user_id;
@@ -172,7 +182,7 @@ export async function activateSubscriptionFromPaystack(
   // 1. ACTIVER L'ACCÈS D'ABORD (profil) — l'accès ne doit JAMAIS dépendre de la
   //    création de la ligne d'audit `abonnements` (qui peut échouer, ex. plans de
   //    test sans ligne en base). C'est la source de vérité du gating.
-  await supabase
+  const { error: accesErr } = await supabase
     .from("profiles")
     .update({
       statut_abonnement: statutAbonnement,
@@ -181,6 +191,9 @@ export async function activateSubscriptionFromPaystack(
       date_debut_abonnement: dateDebut,
     })
     .eq("id", userId);
+  // Transaction non réglée : le cron paystack-recovery (si EN_ATTENTE) ou la
+  // page de succès réessaie.
+  if (accesErr) return { ok: false, reason: `update profiles: ${accesErr.message}` };
 
   // 2. Ligne d'audit `abonnements` — BEST-EFFORT (FK UUID → plans résolue).
   //    abonnements.plan_id est un UUID ; insérer l'id texte de PLAN_CONFIG ("elite",
@@ -225,7 +238,7 @@ export async function activateSubscriptionFromPaystack(
     paystack_paid_at:        payment.paid_at ?? null,
   };
 
-  await supabase
+  const { error: marqueErr } = await supabase
     .from("transactions")
     .update({
       statut: "SUCCES",
@@ -235,6 +248,7 @@ export async function activateSubscriptionFromPaystack(
       metadata: enrichedMetadata,
     })
     .eq("reference_operateur", payment.reference);
+  if (marqueErr) return { ok: false, reason: `transaction non marquée: ${marqueErr.message}` };
 
   console.log(
     `[paystack/activate] Abonnement ${plan.nom} activé pour ${userId} jusqu'au ${dateFin} (channel=${payment.channel}, methode=${methode})`,

@@ -48,21 +48,24 @@ export async function POST(req: NextRequest) {
 
     const transactionId = `ET-STRIPE-${crypto.randomUUID().replace(/-/g, "").substring(0, 12).toUpperCase()}`;
 
-    // Enregistrer la tentative
-    try {
-      await supabase.from("transactions").insert({
-        user_id:              userId,
-        montant_fcfa:         plan.prix_fcfa,
-        devise:               "EUR",
-        // "STRIPE" = valeur enum valide (transactions_methode_check). L'ancienne
-        // valeur "CARTE_BANCAIRE" était rejetée → insert avalé par le try/catch
-        // → paiement Stripe absent de l'admin (audit 2026-06-13).
-        methode:              "STRIPE",
-        statut:               "EN_ATTENTE",
-        reference_operateur:  transactionId,
-        date_transaction:     new Date().toISOString(),
-      });
-    } catch { /* continue */ }
+    // Enregistrer la tentative. Sans cette ligne, le paiement n'ouvrirait aucun
+    // accès (lib/stripe/activate.ts) : on n'envoie pas le client payer.
+    const { error: txErr } = await supabase.from("transactions").insert({
+      user_id:              userId,
+      montant_fcfa:         plan.prix_fcfa,
+      devise:               "EUR",
+      // "STRIPE" = valeur enum valide (transactions_methode_check). L'ancienne
+      // valeur "CARTE_BANCAIRE" était rejetée en silence → paiement Stripe
+      // absent de l'admin (audit 2026-06-13).
+      methode:              "STRIPE",
+      statut:               "EN_ATTENTE",
+      reference_operateur:  transactionId,
+      date_transaction:     new Date().toISOString(),
+    });
+    if (txErr) {
+      console.error("[Stripe checkout] transaction non enregistrée:", txErr.message);
+      return NextResponse.json({ error: "Paiement indisponible pour le moment. Réessayez." }, { status: 500 });
+    }
 
     // ── MODE SANDBOX si Stripe pas configuré ──────────────────────────
     if (!isStripeConfigured) {
