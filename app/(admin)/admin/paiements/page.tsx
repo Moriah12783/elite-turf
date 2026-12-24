@@ -1,6 +1,7 @@
 import { Metadata } from "next";
 import { createServiceClient } from "@/lib/supabase/server";
 import BoutonRecu from "@/components/admin/recu/BoutonRecu";
+import { encaisseMaisRefuse } from "@/lib/paiement/controle-paiement";
 import {
   CreditCard, CheckCircle2, XCircle, Clock3,
   TrendingUp, Download, AlertCircle,
@@ -107,6 +108,8 @@ export default async function PaiementsPage({ searchParams }: Props) {
     // Bouton « Valider » (corrigé le 06/10/2026) : rien n'est modifié dans ces cas.
     statut_invalide:       "Ce paiement n'est pas « en attente » : il ne peut pas être validé.",
     paiement_carte:        "Paiement par carte : rien à valider à la main (paiement abandonné).",
+    paystack_non_confirme: "Paystack ne confirme pas ce paiement au bon montant, ou ne répond pas : rien n'a été modifié. Réessayez dans quelques minutes, puis vérifiez dans votre compte Paystack. N'activez pas ce membre à la main en attendant : un paiement réel est repris automatiquement.",
+    somme_encaissee:       "Paystack a encaissé une somme pour ce paiement : l'e-mail « aucun montant n'a été débité » serait faux, il n'a pas été envoyé. Vérifiez le montant dans votre compte Paystack.",
     formule_inconnue:      "Formule inconnue pour ce paiement : rien n'a été modifié. Utilisez « Activer un paiement Orange Money / Wave » dans Gérer les membres, qui demande la formule.",
     membre_introuvable:    "Compte de l'abonné introuvable : rien n'a été modifié.",
     erreur_controle:       "Contrôle du renouvellement par carte impossible : rien n'a été modifié, réessayez.",
@@ -288,7 +291,10 @@ export default async function PaiementsPage({ searchParams }: Props) {
                               </button>
                             </form>
                           )}
-                          {(tx.statut === "EN_ATTENTE" || tx.statut === "ECHEC") && (
+                          {encaisseMaisRefuse(tx) && (
+                            <span className="text-status-loss text-xs">Somme encaissée : à compléter ou à rembourser</span>
+                          )}
+                          {(tx.statut === "EN_ATTENTE" || tx.statut === "ECHEC") && !encaisseMaisRefuse(tx) && (
                             <form action="/api/admin/paiements/relance" method="POST">
                               <input type="hidden" name="id" value={tx.id} />
                               <button

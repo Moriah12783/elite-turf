@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { sendEmail } from "@/lib/email";
 import { templatePaiementEchoue } from "@/lib/email/templates/paiement-echoue";
+import { encaisseMaisRefuse } from "@/lib/paiement/controle-paiement";
+import { fetchPaystackTransaction } from "@/lib/paystack/activate";
 
 const APP_URL = (process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://www.elite-turf.fr");
 
@@ -34,10 +36,15 @@ export async function POST(req: NextRequest) {
 
   const { data: tx, error: txErr } = await admin
     .from("transactions")
-    .select("id, user_id, montant_fcfa")
+    .select("id, user_id, montant_fcfa, statut, reference_operateur, metadata")
     .eq("id", txId)
     .single();
   if (txErr || !tx) return redirect("/admin/paiements?error=transaction_introuvable");
+  // L'e-mail affirme « aucun montant n'a été débité » : le vérifier chez Paystack.
+  const paiement = tx.reference_operateur?.startsWith("ET-PS-") ? await fetchPaystackTransaction(tx.reference_operateur) : null;
+  if (encaisseMaisRefuse(tx) || paiement?.status === "success") {
+    return redirect("/admin/paiements?error=somme_encaissee");
+  }
 
   const { data: member } = await admin
     .from("profiles").select("email, nom_complet").eq("id", tx.user_id).single();

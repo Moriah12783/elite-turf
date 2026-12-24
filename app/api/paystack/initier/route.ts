@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
 import { PLAN_CONFIG } from "@/types";
 import { formuleAutorisee } from "@/lib/plans/formule-test";
+import { markPaystackTransactionFailed } from "@/lib/paystack/activate";
 
 const PAYSTACK_API = "https://api.paystack.co/transaction/initialize";
 const APP_URL = (process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://www.elite-turf.fr");
@@ -33,20 +34,21 @@ export async function POST(req: NextRequest) {
 
     const reference = `ET-PS-${crypto.randomUUID().replace(/-/g, "").substring(0, 14).toUpperCase()}`;
 
-    // Enregistrer la transaction en attente
-    try {
-      await supabase.from("transactions").insert({
-        user_id: userId,
-        montant_fcfa: plan.prix_fcfa,
-        devise: "XOF",
-        methode: "ORANGE_MONEY", // sera mis à jour par le webhook selon le moyen choisi
-        statut: "EN_ATTENTE",
-        reference_operateur: reference,
-        date_transaction: new Date().toISOString(),
-        metadata: { plan_id: planId, plan_nom: plan.nom, provider: "paystack" },
-      });
-    } catch (dbErr) {
-      console.warn("[paystack/initier] Insert transaction ignoré:", dbErr);
+    // Enregistrer la transaction en attente. Sans cette ligne, le paiement
+    // n'ouvrirait aucun accès (lib/paystack/activate.ts) : on n'envoie pas payer.
+    const { error: txErr } = await supabase.from("transactions").insert({
+      user_id: userId,
+      montant_fcfa: plan.prix_fcfa,
+      devise: "XOF",
+      methode: "ORANGE_MONEY", // sera mis à jour par le webhook selon le moyen choisi
+      statut: "EN_ATTENTE",
+      reference_operateur: reference,
+      date_transaction: new Date().toISOString(),
+      metadata: { plan_id: planId, plan_nom: plan.nom, provider: "paystack" },
+    });
+    if (txErr) {
+      console.error("[paystack/initier] transaction non enregistrée:", txErr.message);
+      return NextResponse.json({ error: "Paiement indisponible pour le moment. Réessayez." }, { status: 500 });
     }
 
     // Mode sandbox — Paystack non configuré
@@ -95,6 +97,9 @@ export async function POST(req: NextRequest) {
 
     if (!paystackData.status || !paystackData.data?.authorization_url) {
       console.error("[Paystack initier] Erreur:", paystackData);
+      // Paystack ne connaît pas cette référence : ne pas la laisser EN_ATTENTE,
+      // le cron de rattrapage l'interrogerait pendant 7 jours.
+      await markPaystackTransactionFailed({ reference, status: "failed", gateway_response: paystackData.message });
       return NextResponse.json(
         { error: paystackData.message || "Erreur Paystack. Réessayez." },
         { status: 502 }
