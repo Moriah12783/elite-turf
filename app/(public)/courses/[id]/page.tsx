@@ -19,6 +19,7 @@ import CountdownTimer from "@/components/courses/CountdownTimer";
 import CourseTabsClient from "@/components/courses/CourseTabsClient";
 import BadgeJouableAfrique from "@/components/courses/BadgeJouableAfrique";
 import { buildSportsEventJsonLd } from "@/lib/seo/sportsevent-jsonld";
+import { offreFicheCourse } from "@/lib/seo/textes-pronostic";
 import { shouldShowNotreSelectionPromo } from "@/lib/courses/notre-selection";
 import { NotreSelectionPromo } from "@/components/courses/NotreSelectionPromo";
 import { canAccess, plusHautAccessible } from "@/lib/auth/access";
@@ -52,7 +53,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const supabase = createServiceClient();
   const { data: c } = await supabase
     .from("courses")
-    .select("libelle, date_course, heure_depart, nb_partants, categorie, distance_metres, statut, hippodrome:hippodromes(nom, pays)")
+    .select("libelle, date_course, heure_depart, nb_partants, categorie, distance_metres, statut, hippodrome:hippodromes(nom, pays), partants(cote, non_partant), pronostics(niveau_acces, publie)")
     .eq("id", params.id)
     .single();
   if (!c) return { title: "Course" };
@@ -81,9 +82,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     : `🏇 ${c.libelle} — ${hippoName}${heureCourte ? ` ${heureCourte}` : ""} · Pronostic`;
 
   // Description riche (max ~155 chars). Concentre l'info utile au visiteur.
+  // « gratuit » seulement pour ce qui l'est : cf. lib/seo/textes-pronostic.ts.
+  const offre = isTermine ? "" : offreFicheCourse(c.pronostics, c.partants, (c.hippodrome as any)?.pays);
   const description = isTermine
     ? `🏆 Arrivée officielle ${c.libelle} à ${hippoName} le ${dateFr}${partantsStr ? ` · ${partantsStr}` : ""}. Rapports PMU détaillés + pronostic Elite Turf décodé.`
-    : `🏇 ${c.libelle} à ${hippoName}${heureCourte ? ` à ${heureCourte}` : ""}${partantsStr ? ` · ${partantsStr}` : ""}${distanceStr ? `, ${distanceStr}` : ""} · ${cotesLabel}, musique des chevaux, pronostic Elite Turf gratuit.`;
+    : `🏇 ${c.libelle} à ${hippoName}${heureCourte ? ` à ${heureCourte}` : ""}${partantsStr ? ` · ${partantsStr}` : ""}${distanceStr ? `, ${distanceStr}` : ""} · ${cotesLabel}, musique des chevaux${offre ? `, ${offre}` : ""}.`;
 
   return {
     title,

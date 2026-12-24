@@ -31,7 +31,8 @@ import { buildNewsArticleJsonLd } from "@/lib/seo/newsarticle-jsonld";
 import { buildSportsEventJsonLd } from "@/lib/seo/sportsevent-jsonld";
 import TrackPageView from "@/components/analytics/TrackPageView";
 import LeadCaptureCompact from "@/components/leads/LeadCaptureCompact";
-import { chargerJourQuinte } from "./donnees";
+import { quinteOuvertATous } from "@/lib/pronostics/niveau";
+import { chargerJourQuinte, pronosticQuintePublie, quinteCouru } from "./donnees";
 import { niveauConfiance } from "@/lib/pronostics/confiance";
 import { estExAequo, rangsEffectifs } from "@/lib/courses/rangs";
 
@@ -161,20 +162,17 @@ export default async function VueQuintePlus({
     .filter((p: any) => !p.non_partant)
     .sort((a: any, b: any) => (a.numero || 0) - (b.numero || 0));
 
-  const pronosticPublie = (c.pronostics ?? []).find(
-    (p: any) => p.publie && p.type_pari === "QUINTE_PLUS",
-  );
+  const pronosticPublie = pronosticQuintePublie(c.pronostics);
 
   const arrivee = Array.isArray(c.arrivee_officielle) && c.arrivee_officielle.length > 0
     ? c.arrivee_officielle
     : null;
-  const isFini  = c.statut === "TERMINE" && arrivee;
+  const isFini  = quinteCouru(c);
   // Anti-fuite : la sélection premium du Quinté+ n'est révélée publiquement que
   // si la course est courue (preuve a posteriori) ou si le prono est GRATUIT.
   // Sinon (prono PRO/ELITE d'une course à venir) → teaser verrouillé, sinon le
   // pari premium du jour serait lisible gratuitement sur cette page SEO publique.
-  const revealPronostic =
-    isFini || date < today || pronosticPublie?.niveau_acces === "GRATUIT";
+  const revealPronostic = quinteOuvertATous(pronosticPublie, { courue: isFini, datePassee: date < today });
 
   // Top 5 partants par cote (favoris)
   const favoris = [...partants]
@@ -211,6 +209,7 @@ export default async function VueQuintePlus({
     image:         `${APP_URL}/images/heroes/hero-pronostics.jpg`,
     keywords:      ["Quinté+", "pronostic Quinté+", "arrivée Quinté+", "rapports Quinté+", hippo?.nom].filter(Boolean) as string[],
     articleSection: "Hippisme — Quinté+",
+    partieReservee: !!pronosticPublie && !revealPronostic,
   });
 
   // SportsEvent enrichi (champs recommandés Google complets)

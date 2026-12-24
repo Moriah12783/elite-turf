@@ -33,6 +33,19 @@ export function aPronosticGratuit(pronostics: PronosticNiveau[] | null | undefin
 }
 
 /**
+ * La sélection du Quinté+ se lit-elle sans abonnement ? Oui si la course est
+ * courue ou la date passée (preuve a posteriori), ou si le pronostic est
+ * GRATUIT. Règle partagée par la page et par son titre Google : le titre ne
+ * peut plus promettre un « pronostic gratuit » que la page verrouille.
+ */
+export function quinteOuvertATous(
+  pronostic: PronosticNiveau | null | undefined,
+  course: { courue: boolean; datePassee: boolean },
+): boolean {
+  return !!pronostic && (course.courue || course.datePassee || !estReserve(pronostic));
+}
+
+/**
  * Pastille du programme : « 2 pronostics Elite · 1 gratuit ». Compte des
  * COURSES. Avant : le gratuit était compté comme un pronostic Elite.
  */

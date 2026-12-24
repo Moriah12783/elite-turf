@@ -17,7 +17,7 @@ import { pickQuinteDuJour } from "@/lib/turf/course-vedette";
 export const chargerJourQuinte = cache(async (date: string) => {
   const { data, error } = await createServiceClient()
     .from("courses")
-    .select("id, libelle, heure_depart, nationale, jouable_afrique, paris_disponibles, statut, hippodrome:hippodromes(nom, pays)")
+    .select("id, libelle, heure_depart, nationale, jouable_afrique, paris_disponibles, statut, arrivee_officielle, hippodrome:hippodromes(nom, pays), pronostics(niveau_acces, type_pari, publie)")
     .eq("date_course", date);
   if (error) return { erreur: true, quinte: null as any, nbCoursesFrance: 0 };
   const courses = (data ?? []) as any[];
@@ -26,6 +26,16 @@ export const chargerJourQuinte = cache(async (date: string) => {
   ).length;
   return { erreur: false, quinte: pickQuinteDuJour(courses) as any, nbCoursesFrance };
 });
+
+/** Le pronostic Quinté+ publié d'une course, celui que la page affiche. */
+export function pronosticQuintePublie(pronostics: any[] | null | undefined): any | undefined {
+  return (pronostics ?? []).find((p: any) => p.publie && p.type_pari === "QUINTE_PLUS");
+}
+
+/** Course terminée AVEC son arrivée : la sélection publiée devient lisible par tous. */
+export function quinteCouru(course: any): boolean {
+  return course?.statut === "TERMINE" && Array.isArray(course.arrivee_officielle) && course.arrivee_officielle.length > 0;
+}
 
 export interface QuinteDuJourResume {
   date: string;

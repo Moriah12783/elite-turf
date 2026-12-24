@@ -35,7 +35,6 @@ export const metadata: Metadata = {
   keywords: [
     "pronostic PMU",
     "pronostic Quinté+",
-    "pronostic Quinté+ gratuit",
     "pronostic trot Vincennes",
     "pronostic PMU Côte d'Ivoire",
     "pronostic PMU Maroc",
