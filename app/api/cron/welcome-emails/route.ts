@@ -28,6 +28,7 @@ import { templateWelcomeJ1 } from "@/lib/email/templates/welcome-series-j1";
 import { templateWelcomeJ3 } from "@/lib/email/templates/welcome-series-j3";
 import { templateWelcomeJ7 } from "@/lib/email/templates/welcome-series-j7";
 import { estAdresseTechnique } from "@/lib/abonnements/sans-email";
+import { lireAdressesDesabonnees, normaliserAdresse } from "@/lib/email/desabonnement";
 
 export const dynamic     = "force-dynamic";
 export const maxDuration = 60;
@@ -94,6 +95,8 @@ export async function GET(req: NextRequest) {
     }
 
     const list = (profiles ?? []) as Profile[];
+    // Une lecture en échec lève une erreur : rien ne part, reprise au passage suivant.
+    const desabonnes = await lireAdressesDesabonnees(supabase, list.map((p) => p.email));
 
     for (const profile of list) {
       stats.processed++;
@@ -101,6 +104,11 @@ export async function GET(req: NextRequest) {
       // Abonné sans e-mail (adresse technique, décision de Steph du 10/11/2026) :
       // suivi sur WhatsApp, aucun e-mail automatique.
       if (estAdresseTechnique(profile.email)) {
+        stats.skipped++;
+        continue;
+      }
+
+      if (desabonnes.has(normaliserAdresse(profile.email))) {
         stats.skipped++;
         continue;
       }

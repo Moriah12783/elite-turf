@@ -6,8 +6,9 @@
  * table avait son propre « stop » et la newsletter n'en lisait aucun. Le
  * désabonnement vaut donc ici pour l'ADRESSE : il est noté des deux côtés.
  *
- * Les e-mails liés au compte ou à un abonnement payé (paiement, accès, alertes
- * de pronostic) ne sont pas concernés.
+ * Sont concernés : les deux newsletters, la série de bienvenue (J1/J3/J7) et les
+ * relances J+2/J+5. Pas les e-mails liés au compte ou à un abonnement (paiement,
+ * accès, rappel d'expiration, alertes de pronostic).
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -89,4 +90,31 @@ export async function desabonner(
       .eq("email_opted_out", false),
   ]);
   return contact.error || compte.error ? "erreur" : "ok";
+}
+
+const LOT = 100;
+
+/**
+ * Parmi ces adresses, celles qui se sont désabonnées, d'un côté ou de l'autre.
+ * Pour les envois automatiques (bienvenue, relances). Lève une erreur si une
+ * lecture échoue : dans le doute, l'appelant n'envoie rien.
+ */
+export async function lireAdressesDesabonnees(
+  client: SupabaseClient,
+  emails: readonly (string | null | undefined)[],
+): Promise<Set<string>> {
+  const adresses = Array.from(new Set(emails.map(normaliserAdresse).filter(Boolean)));
+  const stop = new Set<string>();
+  for (let i = 0; i < adresses.length; i += LOT) {
+    const lot = adresses.slice(i, i + LOT);
+    const lectures = await Promise.all([
+      client.from("leads").select("email").in("email", lot).not("unsubscribed_at", "is", null),
+      client.from("profiles").select("email").in("email", lot).eq("email_opted_out", true),
+    ]);
+    for (const { data, error } of lectures) {
+      if (error || !data) throw new Error(`Lecture des désabonnements impossible : ${error?.message ?? "réponse vide"}`);
+      for (const l of data as { email: string | null }[]) stop.add(normaliserAdresse(l.email));
+    }
+  }
+  return stop;
 }

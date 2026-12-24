@@ -78,13 +78,13 @@ export default function NewsletterPage() {
 
     fetch("/api/admin/newsletter/send")
       .then(r => r.json())
-      .then(d => setLancementTotal(d.total ?? 0))
+      .then(d => { if (!d.error) setLancementTotal(d.total ?? 0); })
       .catch(() => {});
   }, []);
 
   async function handleLancement() {
     const confirmed = window.confirm(
-      `Vous allez envoyer la newsletter de lancement (offre ELITE30 −30%) à ${lancementTotal ?? "?"} prospect(s) GRATUIT.\n\nConfirmer l'envoi ?`
+      `Vous allez envoyer la newsletter de lancement (offre ELITE30 −30%) à ${lancementTotal ?? "?"} destinataire(s), contacts ET abonnés payants.\n\nConfirmer l'envoi ?`
     );
     if (!confirmed) return;
 

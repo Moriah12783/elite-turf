@@ -1,14 +1,16 @@
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "fs";
+import { join } from "path";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  LIEN_DESABONNEMENT_APERCU, desabonner, entetesDesabonnement, lienDesabonnement, lireJeton,
+  LIEN_DESABONNEMENT_APERCU, desabonner, entetesDesabonnement, lienDesabonnement, lireAdressesDesabonnees, lireJeton,
 } from "./desabonnement";
 
 const ID = "0f6d1c1e-1111-4222-8333-abcdefabcdef";
 const JETON = "a1b2c3d4e5f60718";
 type Ligne = Record<string, unknown>;
 
-/** Fausse base en mémoire : select/update avec eq, in, is. */
+/** Fausse base en mémoire : select/update avec eq, in, is, not(…, "is", …). */
 function fausseBase(tables: Record<string, Ligne[]>, panne?: string) {
   return {
     from: (table: string) => {
@@ -20,8 +22,10 @@ function fausseBase(tables: Record<string, Ligne[]>, panne?: string) {
         eq: (c: string, v: unknown) => { filtres.push((l) => l[c] === v); return requete; },
         is: (c: string, v: unknown) => { filtres.push((l) => l[c] === v); return requete; },
         in: (c: string, v: unknown[]) => { filtres.push((l) => v.includes(l[c])); return requete; },
+        not: (c: string, _op: string, v: unknown) => { filtres.push((l) => l[c] !== v); return requete; },
         maybeSingle: () => Promise.resolve(panne === `lire ${table}` ? { data: null, error: { message: "x" } } : { data: lignes()[0] ?? null, error: null }),
         then: (suite: (r: unknown) => unknown) => {
+          if (!modif) return Promise.resolve(panne === `lire ${table}` ? { data: null, error: { message: "x" } } : { data: lignes(), error: null }).then(suite);
           if (panne === `écrire ${table}`) return Promise.resolve({ error: { message: "x" } }).then(suite);
           for (const l of lignes()) Object.assign(l, modif);
           return Promise.resolve({ error: null }).then(suite);
@@ -62,6 +66,29 @@ describe("désabonner une adresse", () => {
 
   it.each(["lire leads", "écrire leads", "écrire profiles"])("panne (%s) → erreur, pas de fausse confirmation", async (panne) => {
     expect(await desabonner(fausseBase(base(), panne), { contact: ID })).toBe("erreur");
+  });
+});
+
+describe("adresses désabonnées, pour les envois automatiques", () => {
+  const tables = () => ({
+    leads: [{ email: "a@x.fr", unsubscribed_at: "2026-08-01" }, { email: "b@x.fr", unsubscribed_at: null }, { email: "hors@x.fr", unsubscribed_at: "2026-08-01" }] as Ligne[],
+    profiles: [{ email: "a@x.fr", email_opted_out: false }, { email: "b@x.fr", email_opted_out: true }, { email: "c@x.fr", email_opted_out: false }] as Ligne[],
+  });
+  it("un « stop » noté d'un seul côté suffit", async () => {
+    expect(await lireAdressesDesabonnees(fausseBase(tables()), ["A@x.fr ", "b@x.fr", "c@x.fr", null])).toEqual(new Set(["a@x.fr", "b@x.fr"]));
+  });
+  it("lit toutes les adresses, au-delà d'un lot", async () => {
+    const t = { leads: [] as Ligne[], profiles: Array.from({ length: 250 }, (_, i) => ({ email: `p${i}@x.fr`, email_opted_out: true })) as Ligne[] };
+    expect((await lireAdressesDesabonnees(fausseBase(t), t.profiles.map((p) => p.email as string))).size).toBe(250);
+  });
+  it.each(["lire leads", "lire profiles"])("panne (%s) → erreur, donc aucun envoi", async (panne) => {
+    await expect(lireAdressesDesabonnees(fausseBase(tables(), panne), ["a@x.fr"])).rejects.toThrow("impossible");
+  });
+  it.each(["welcome-emails", "lead-sequence"])("le robot %s écarte les désabonnés avant d'envoyer", (robot) => {
+    const code = readFileSync(join(process.cwd(), "app/api/cron", robot, "route.ts"), "utf8");
+    expect(code.indexOf("await lireAdressesDesabonnees(")).toBeGreaterThan(0);
+    expect(code.indexOf("desabonnes.has(")).toBeGreaterThan(code.indexOf("await lireAdressesDesabonnees("));
+    expect(code.indexOf("desabonnes.has(")).toBeLessThan(code.indexOf("await sendEmailDetailed("));
   });
 });
 
