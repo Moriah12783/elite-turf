@@ -6,6 +6,7 @@ import { Loader2, Lock, CreditCard, Smartphone, ChevronDown, RefreshCw } from "l
 import type { Plan } from "@/types";
 import { PAYSTACK_AVAILABLE } from "@/lib/promo";
 import { trackEvent } from "@/lib/analytics/track";
+import { adresseFormule, avecRetour } from "@/lib/navigation/retour";
 import { PAYS_MOBILE_MONEY, formulesMobileMoney, montantMobileMoney } from "@/lib/paiement/mobile-money";
 
 interface Props {
@@ -37,7 +38,7 @@ export default function PaiementButton({ plan, userId, userEmail, variant = "sec
   if (!userId || !userEmail) {
     return (
       <button
-        onClick={() => router.push(`/auth/connexion?redirect=/abonnements&plan=${plan.id}`)}
+        onClick={() => router.push(avecRetour("/connexion", adresseFormule(plan.id), plan.id))}
         className={`${VARIANT_MAIN[variant ?? "secondary"]} disabled:opacity-60`}
       >
         <Lock className="w-4 h-4" />

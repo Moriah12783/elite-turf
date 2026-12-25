@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { redirectionHippodromeFusionne } from "@/lib/seo/hippodromes-fusionnes";
+import { avecRetour } from "@/lib/navigation/retour";
 
 /**
  * Routes qui doivent rester accessibles MÊME pour un user authentifié
@@ -230,7 +231,7 @@ export async function middleware(request: NextRequest) {
   // Protect premium content routes
   if (request.nextUrl.pathname.startsWith("/espace-membre")) {
     if (!user) {
-      return NextResponse.redirect(new URL("/connexion", request.url));
+      return NextResponse.redirect(new URL(avecRetour("/connexion", pathname), request.url));
     }
   }
 
@@ -242,6 +243,8 @@ export async function middleware(request: NextRequest) {
     const hasPhone = await userHasPhone(user.id);
     if (!hasPhone) {
       const url = new URL("/completer-profil", request.url);
+      // En plein achat : le numéro donné, il retrouve la page Abonnements.
+      if (pathname === "/abonnements") url.searchParams.set("redirect", pathname + request.nextUrl.search);
       return NextResponse.redirect(url);
     }
   }
