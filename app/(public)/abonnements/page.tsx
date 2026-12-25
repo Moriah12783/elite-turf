@@ -447,7 +447,7 @@ export default async function AbonnementsPage({
                 <div
                   key={plan.id}
                   id={plan.id}
-                  className={`card-base border-2 ${styles.border} ${styles.glow} relative flex flex-col p-6 transition-all`}
+                  className={`card-base border-2 ${styles.border} ${styles.glow} relative flex flex-col p-6 transition-all scroll-mt-28`}
                 >
                   {/* Badges */}
                   {plan.populaire && (

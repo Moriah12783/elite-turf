@@ -2,24 +2,11 @@
 
 import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Eye, EyeOff, LogIn, Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import toast from "react-hot-toast";
-
-/**
- * Whitelist des chemins de redirection autorisés après login.
- * Évite l'open-redirect via ?redirect=https://attaquant.com
- *
- * On accepte uniquement les chemins internes commençant par "/" et
- * ne contenant pas "//" ni "@" (qui peuvent embarquer un host externe).
- */
-function sanitizeRedirect(raw: string | null): string {
-  if (!raw) return "/";
-  if (!raw.startsWith("/")) return "/";
-  if (raw.startsWith("//") || raw.includes("@")) return "/";
-  return raw;
-}
+import { allerVers, avecRetour, retourSur } from "@/lib/navigation/retour";
 
 /**
  * Mappe le message d'erreur Supabase brut vers un message UI clair.
@@ -75,9 +62,8 @@ function ConnexionSkeleton() {
 }
 
 function ConnexionForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectTo = sanitizeRedirect(searchParams.get("redirect"));
+  const redirectTo = retourSur(searchParams.get("redirect"));
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -102,8 +88,7 @@ function ConnexionForm() {
       }
 
       toast.success("Connexion réussie !");
-      router.push(redirectTo);
-      router.refresh();
+      allerVers(redirectTo);
     } catch (err) {
       // eslint-disable-next-line no-console
       console.error("[connexion] Unexpected error:", err);
@@ -198,7 +183,7 @@ function ConnexionForm() {
       {/* Sign up link */}
       <p className="text-center text-text-secondary text-sm">
         Pas encore de compte ?{" "}
-        <Link href="/inscription" className="text-gold-primary hover:text-gold-light font-semibold transition-colors">
+        <Link href={avecRetour("/inscription", redirectTo, searchParams.get("plan"))} className="text-gold-primary hover:text-gold-light font-semibold transition-colors">
           Créer un compte gratuit
         </Link>
       </p>

@@ -87,7 +87,7 @@ export default async function EspaceMembrePage() {
 
   // Non connecté → rediriger vers la connexion
   if (!user) {
-    redirect("/auth/connexion?redirect=/espace-membre");
+    redirect("/connexion?redirect=/espace-membre");
   }
 
   const serviceClient = createServiceClient();

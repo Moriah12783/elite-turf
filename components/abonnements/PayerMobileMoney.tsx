@@ -13,6 +13,7 @@ import Link from "next/link";
 import { MessageCircle, Smartphone, ShieldCheck, UserPlus } from "lucide-react";
 import { whatsappUrl, numeroWhatsappLisible } from "@/lib/constants/whatsapp";
 import { trackEvent } from "@/lib/analytics/track";
+import { avecRetour } from "@/lib/navigation/retour";
 import {
   PAYS_MOBILE_MONEY,
   OU_PAYER_MOBILE_MONEY_DEBUT,
@@ -79,7 +80,7 @@ export default function PayerMobileMoney({ paysInitial, connecte }: Props) {
             ou après votre paiement : c&apos;est sur ce compte que votre accès sera activé.
           </p>
           <Link
-            href="/inscription"
+            href={avecRetour("/inscription", "/abonnements#mobile-money")}
             className="inline-flex items-center justify-center px-4 py-2 rounded-xl border border-gold-primary/40 text-gold-light hover:bg-gold-faint text-sm font-semibold transition-colors whitespace-nowrap"
           >
             Créer mon compte

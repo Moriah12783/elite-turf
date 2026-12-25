@@ -7,6 +7,7 @@ import { Eye, EyeOff, UserPlus, Loader2, Mail } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import toast from "react-hot-toast";
 import { trackEvent } from "@/lib/analytics/track";
+import { adresseFormule, avecRetour, retourSur } from "@/lib/navigation/retour";
 
 // Source unique : lib/utils/pays.ts. Contient PAYS_OPTIONS (22 pays +
 // indicatifs E.164), INDICATIF_BY_PAYS (map dérivée), et estPrefixSeul().
@@ -16,6 +17,13 @@ function InscriptionForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const planSelectionne = searchParams.get("plan") || "";
+  // Le compte se confirme par e-mail : l'adresse de retour suit donc le bouton
+  // « Se connecter », pas une redirection automatique.
+  const lienConnexion = avecRetour(
+    "/connexion",
+    retourSur(searchParams.get("redirect"), planSelectionne ? adresseFormule(planSelectionne) : "/"),
+    planSelectionne,
+  );
 
   /**
    * `?email=` et `?nom=` pré-remplissent le formulaire quand on arrive depuis
@@ -203,13 +211,13 @@ function InscriptionForm() {
         {planSelectionne && (
           <div className="mb-6 p-4 bg-gold-faint border border-gold-primary/20 rounded-xl">
             <p className="text-gold-light text-sm">
-              Après confirmation, vous serez redirigé vers le paiement du plan{" "}
-              <strong className="capitalize">{planSelectionne}</strong>.
+              Une fois votre compte activé, le bouton «&nbsp;Se connecter&nbsp;» vous ramène au plan{" "}
+              <strong className="capitalize">{planSelectionne}</strong>, sur la page Abonnements.
             </p>
           </div>
         )}
         <Link
-          href="/connexion"
+          href={lienConnexion}
           className="inline-flex items-center gap-2 px-6 py-3 bg-gold-primary hover:bg-gold-dark text-bg-primary font-bold text-sm rounded-xl transition-all"
         >
           Se connecter
@@ -435,7 +443,7 @@ function InscriptionForm() {
 
       <p className="text-center text-text-secondary text-sm mt-6">
         Déjà un compte ?{" "}
-        <Link href="/connexion" className="text-gold-primary hover:text-gold-light font-semibold transition-colors">
+        <Link href={lienConnexion} className="text-gold-primary hover:text-gold-light font-semibold transition-colors">
           Se connecter
         </Link>
       </p>

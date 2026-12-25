@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { Phone, Save, Loader2, ShieldCheck } from "lucide-react";
 import toast from "react-hot-toast";
+import { allerVers } from "@/lib/navigation/retour";
 
 /**
  * Pays + indicatif téléphonique (identique à app/(auth)/inscription/page.tsx).
@@ -49,13 +49,12 @@ interface Props {
   email:             string;
   nomCompletInitial: string;
   paysInitial:       string;
+  retour:            string;
 }
 
 export default function CompleterProfilForm({
-  userId, email, nomCompletInitial, paysInitial,
+  userId, email, nomCompletInitial, paysInitial, retour,
 }: Props) {
-  const router = useRouter();
-
   // Pré-remplir avec l'indicatif du pays initial
   const indicatifInitial = INDICATIF_BY_PAYS[paysInitial] || "+225";
   const [pays,  setPays]  = useState(paysInitial);
@@ -111,7 +110,8 @@ export default function CompleterProfilForm({
 
       toast.success("Profil complété avec succès ! 🎉");
       // Petite pause pour que le toast soit visible
-      setTimeout(() => router.push("/espace-membre"), 800);
+      // L'ancre (#pro) reste dans le navigateur, le serveur ne la voit jamais.
+      setTimeout(() => allerVers(retour + (retour.includes("#") ? "" : window.location.hash)), 800);
     } catch (err) {
       toast.error("Erreur réseau. Réessayez.");
     } finally {

@@ -221,7 +221,7 @@ export default function EquipeRedactionnellePage() {
               <strong className="text-text-primary">Transparence des résultats.</strong> Chaque pronostic publié
               est suivi de son résultat (GAGNANT, PARTIEL, PERDANT) après la course. Notre taux de réussite global
               est consultable publiquement sur la page{" "}
-              <Link href="/stats" className="text-gold-light hover:underline">Statistiques</Link>.
+              <Link href="/performances" className="text-gold-light hover:underline">Performances</Link>.
             </p>
             <p>
               <strong className="text-text-primary">Disclaimer.</strong> Elite Turf est un site d&apos;analyse et

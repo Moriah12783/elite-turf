@@ -34,7 +34,7 @@ export const dynamic = "force-dynamic";
 export default async function MonRoiPage() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/auth/connexion?redirect=/espace-membre/mon-roi");
+  if (!user) redirect("/connexion?redirect=/espace-membre/mon-roi");
 
   const sc = createServiceClient();
 
