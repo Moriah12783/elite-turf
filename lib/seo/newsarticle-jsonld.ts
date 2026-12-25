@@ -51,7 +51,7 @@ interface NewsArticleArgs {
  */
 export function buildNewsArticleJsonLd(args: NewsArticleArgs): Record<string, unknown> {
   const dateModified = args.dateModified ?? args.datePublished;
-  const image = args.image ?? `${APP_URL}/images/og-default.jpg`;
+  const image = args.image ?? `${APP_URL}/og-image.jpg`;
 
   return {
     "@context": "https://schema.org",

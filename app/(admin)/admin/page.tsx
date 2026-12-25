@@ -127,7 +127,7 @@ export default async function AdminDashboard() {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {[
             {
-              href: "/admin/courses/nouveau",
+              href: "/admin/courses/nouvelle",
               icon: CalendarDays,
               title: "Ajouter une course",
               desc: "Saisir manuellement le programme du jour",

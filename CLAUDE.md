@@ -31,6 +31,7 @@ npx vitest run       # tests (lib/**/*.test.ts)
 ## 🔒 Règles non négociables
 1. **Paiement intouchable** sans QA dédiée : `app/api/paystack/*`, `app/api/paiement/stripe/*`, `app/api/cinetpay/*`, webhooks, pages `paiement/succes|echec`. Deux exceptions validées par Steph le 06/10/2026 (PR #367, Orange Money / Wave) ; la règle reste valable pour tout autre changement :
    - `components/abonnements/PaiementButton.tsx` : seule l'entrée Orange Money / Wave du menu a été modifiée, avec son accord explicite (« Bientôt disponible » → lien « Via WhatsApp » vers `#mobile-money` ; la note de bas de menu « Mobile Money de retour très bientôt », qui l'annonçait, a suivi) ;
+   - `components/abonnements/PaiementButton.tsx` encore, le 25/12/2026 : « Se connecter pour souscrire » menait à une page inexistante depuis l'origine ; il mène à `/connexion` et ramène à la formule choisie. Rien d'autre n'a changé ;
    - `app/(public)/paiement/echec/page.tsx` : ligne « Astuce » qui renvoie vers Orange Money / Wave, changement gardé sur sa décision.
 2. **Aucune donnée inventée** sur le site (audits Sprint 1 & 1.5) : pas de chiffres marketing en dur, pas de témoignages fabriqués, pas de promesse non tenable. Compteurs → `public-counters` ; stats → `home-stats` ; témoignages → table `testimonials` (modérés, affichés seulement si `approved`, avec disclaimer).
 3. **Jamais de fetch client pour des données critiques d'affichage** (le hero a déjà cassé comme ça) : SSR + prop, fallback chiffré, jamais « … ».
@@ -57,6 +58,8 @@ npx vitest run       # tests (lib/**/*.test.ts)
 - **Ne jamais mettre l'e-mail d'un visiteur dans un lien `wa.me`** : GA4 (chargé via GTM) enregistre l'adresse des liens cliqués. Le message pré-rempli s'arrête sur « E-mail de mon compte Elite Turf : » et le visiteur complète lui-même dans WhatsApp.
 
 ## Particularités à connaître
+- **Liens internes** : `lib/navigation/liens-internes.test.ts` échoue si une adresse écrite dans le code mène à une page, un fichier ou un article qui n'existe pas (fichier et ligne donnés). Fichier qui appelle un autre site → l'ajouter à `AUTRES_SITES` dans ce test.
+- **Retour après connexion ou inscription** : `lib/navigation/retour.ts` (`avecRetour`, `retourSur`). Après une connexion, changer de page avec `allerVers`, pas `router.push` : le menu a pu précharger la page en version non connectée.
 - **Deux** `WhatsAppFloatingButton` montés (root layout → `components/layout/`, layout public → `components/public/`) — les deux consomment la constante unique.
 - **Accueil en cache** (brief SEO B3) : `app/(public)/page.tsx` est en `dynamic = "force-static"` + `revalidate = 240` (cookies et en-têtes vides au rendu → version visiteur) ; elite-turf-crons appelle « / » toutes les 5 min → version servie de ~5 min au plus. Les membres connectés sont réécrits vers `/accueil-membre` par le middleware (même adresse « / »). Cache ISR stocké dans R2 (`open-next.config.ts`) : seul l'accueil (+ quelques pages statiques) est mis en cache, les autres pages publiques sont rendues à chaque visite ; pas de tagCache → `revalidatePath`/`revalidateTag` sans effet.
 - `/api/stats` : cache CDN 30 min. Après deploy, ~1-2 min (ou purge Cloudflare) pour voir un changement.
